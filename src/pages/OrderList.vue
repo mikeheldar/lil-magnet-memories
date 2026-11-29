@@ -616,7 +616,7 @@
               >
                 <q-img
                   :src="getPhotoUrl(photo, order, index)"
-                  ratio="1"
+                  :ratio="photoRatio(photo, order)"
                   class="rounded-borders"
                   @error="handlePhotoError($event, photo)"
                 >
@@ -662,7 +662,7 @@
                   >
                     <q-img
                       :src="getPhotoUrl(photo, order, photoIndex)"
-                      ratio="1"
+                      :ratio="photoRatio(photo, item)"
                       class="rounded-borders"
                       @error="handlePhotoError($event, photo)"
                     >
@@ -715,6 +715,7 @@ import { useQuasar, useMeta } from 'quasar';
 import { collection, query, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase/config.js';
 import { config } from '../config/environment.js';
+import { getMagnetAspectRatio, resolveProductSizeKey } from '../config/magnetSizes.js';
 
 export default {
   name: 'OrderList',
@@ -1901,6 +1902,17 @@ export default {
       return photo.url || photo.preview || '';
     };
 
+    // Aspect ratio (width / height) for a photo thumbnail so 2×3 magnets render as
+    // upright rectangles instead of squares. Falls back to 1 (square) for legacy orders.
+    const photoRatio = (photo, context = null) => {
+      // Prefer an explicit size stamped on the photo/order (new orders carry `sizeKey`);
+      // only fall back to the product-text heuristic on the order/item context, never on
+      // the photo itself (its `name` is a filename and could false-match "2x3").
+      const key =
+        photo?.sizeKey || context?.sizeKey || resolveProductSizeKey(context || null);
+      return getMagnetAspectRatio(key) || 1;
+    };
+
     // Handle photo loading errors
     const handlePhotoError = async (event, photo) => {
       const failedSrc = event.target.src;
@@ -2031,6 +2043,7 @@ export default {
       getShippingStatusLabel,
       updateShippingStatus,
       getPhotoUrl,
+      photoRatio,
       handlePhotoError,
       getSpecialInstructions,
     };

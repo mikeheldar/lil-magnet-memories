@@ -50,6 +50,7 @@
               label="Fill frame"
               @click="editor.fillSquare()"
             />
+            <q-btn dense outline icon="rotate_90_degrees_cw" label="Rotate" @click="editor.rotate(90)" />
           </div>
         </div>
         <div v-if="frameOptions.length" class="frame-picker-section q-mt-md">
@@ -131,6 +132,7 @@
         label="Fill frame"
         @click="editor.fillSquare()"
       />
+      <q-btn dense outline icon="rotate_90_degrees_cw" label="Rotate" @click="editor.rotate(90)" />
     </div>
     <div v-if="frameOptions.length" class="q-mt-md">
       <div class="text-subtitle2 q-mb-sm">Frames</div>
@@ -340,6 +342,7 @@ export default {
             scale: editor.transform.value.scale,
             x: editor.transform.value.x,
             y: editor.transform.value.y,
+            rotation: editor.transform.value.rotation || 0,
             frameId: selectedFrame.value?.id || null,
             frameSource: selectedFrame.value?.source || null,
             frameUrl: selectedFrame.value?.url || null,

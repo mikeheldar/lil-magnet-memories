@@ -2,10 +2,11 @@ import { ref, computed, onBeforeUnmount } from 'vue';
 import {
   getInitialTransformForImage,
   getFillSquareTransform,
+  normalizeRotation,
 } from '../utils/squarePhotoCanvas.js';
 
 export function useSquarePhotoEditor(viewportSizeRef) {
-  const transform = ref({ scale: 1, x: 0, y: 0 });
+  const transform = ref({ scale: 1, x: 0, y: 0, rotation: 0 });
   const naturalSize = ref({ width: 0, height: 0 });
   const isDragging = ref(false);
   const dragStart = ref({ x: 0, y: 0, transform: { scale: 1, x: 0, y: 0 } });
@@ -39,6 +40,7 @@ export function useSquarePhotoEditor(viewportSizeRef) {
       scale: Math.max(0.5, Math.min(4, next.scale)),
       x: Math.max(-maxX, Math.min(maxX, next.x)),
       y: Math.max(-maxY, Math.min(maxY, next.y)),
+      rotation: normalizeRotation(next.rotation),
     };
   };
 
@@ -53,8 +55,21 @@ export function useSquarePhotoEditor(viewportSizeRef) {
   const fillSquare = () => {
     const { width, height } = naturalSize.value;
     if (width > 0 && height > 0) {
-      setTransform(getFillSquareTransform(width, height, getViewportDims()));
+      // When the photo is rotated 90°/270°, its effective footprint inside the
+      // viewport has width/height swapped, so fill must be computed on the swapped dims.
+      const rot = normalizeRotation(transform.value.rotation);
+      const effW = rot === 90 || rot === 270 ? height : width;
+      const effH = rot === 90 || rot === 270 ? width : height;
+      const fill = getFillSquareTransform(effW, effH, getViewportDims());
+      setTransform({ ...fill, rotation: rot });
     }
+  };
+
+  const rotate = (deltaDeg = 90) => {
+    setTransform({
+      ...transform.value,
+      rotation: normalizeRotation(transform.value.rotation + deltaDeg),
+    });
   };
 
   const onImageLoad = (event, options = {}) => {
@@ -77,11 +92,12 @@ export function useSquarePhotoEditor(viewportSizeRef) {
       scale: saved.scale ?? 1,
       x: saved.x ?? 0,
       y: saved.y ?? 0,
+      rotation: saved.rotation ?? 0,
     });
   };
 
   const imageStyle = computed(() => ({
-    transform: `translate(${transform.value.x}px, ${transform.value.y}px) scale(${transform.value.scale})`,
+    transform: `translate(${transform.value.x}px, ${transform.value.y}px) rotate(${transform.value.rotation || 0}deg) scale(${transform.value.scale})`,
     transformOrigin: 'center center',
     transition: isDragging.value || pinchState.value ? 'none' : 'transform 0.1s ease-out',
   }));
@@ -209,6 +225,7 @@ export function useSquarePhotoEditor(viewportSizeRef) {
     loadTransform,
     resetTransform,
     fillSquare,
+    rotate,
     handleWheel,
     startDrag,
     startPinch,

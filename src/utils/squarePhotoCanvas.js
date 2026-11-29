@@ -38,7 +38,14 @@ export function getInitialTransformForImage() {
     scale: 1,
     x: 0,
     y: 0,
+    rotation: 0,
   };
+}
+
+/** Normalize a rotation value to one of 0 / 90 / 180 / 270 degrees. */
+export function normalizeRotation(deg) {
+  const r = ((Math.round((Number(deg) || 0) / 90) * 90) % 360 + 360) % 360;
+  return r;
 }
 
 /**
@@ -109,9 +116,15 @@ export async function bakeSquarePhoto({
   const drawY = (transform?.y ?? 0) * scaleFactor;
   const drawW = displayedWidth * userScale * scaleFactor;
   const drawH = displayedHeight * userScale * scaleFactor;
+  const rotation = normalizeRotation(transform?.rotation);
 
   ctx.save();
+  // Order matches the CSS preview transform: translate → rotate → scale (the scale is
+  // baked into drawW/drawH), all about the image center.
   ctx.translate(outW / 2 + drawX, outH / 2 + drawY);
+  if (rotation) {
+    ctx.rotate((rotation * Math.PI) / 180);
+  }
   ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
   ctx.restore();
 

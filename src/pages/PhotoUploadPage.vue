@@ -193,8 +193,8 @@
                       >
                         <q-tooltip>Remove photo</q-tooltip>
                       </q-btn>
-                      <!-- Square frame with centered photo -->
-                      <div class="square-photo-frame q-mb-sm">
+                      <!-- Size-aware frame with centered photo (square or 2×3 rectangle) -->
+                      <div class="square-photo-frame q-mb-sm" :style="photoFrameAspectStyle">
                         <img
                           :src="item.previewUrl"
                           class="square-photo-preview rounded-borders"
@@ -869,7 +869,7 @@ import {
   revokePhotoItemUrls,
 } from '../utils/photoItems.js';
 import { fileToDataUrl } from '../utils/squarePhotoCanvas.js';
-import { resolveProductSizeKey } from '../config/magnetSizes.js';
+import { resolveProductSizeKey, getMagnetAspectRatio } from '../config/magnetSizes.js';
 
 export default {
   name: 'PhotoUploadPage',
@@ -1067,6 +1067,11 @@ export default {
     // + baked output). Admin can set an explicit `sizeKey`; otherwise it is inferred
     // from the product name/description (e.g. "2x3 Photo Magnet" → the 2×3 rectangle).
     const editorSizeKey = computed(() => resolveProductSizeKey(selectedProduct.value));
+    // CSS aspect-ratio (width / height) for the selected-photo preview frames so a 2×3
+    // product shows upright rectangles instead of squares. Default 1 keeps the square flow.
+    const photoFrameAspectStyle = computed(() => ({
+      aspectRatio: String(getMagnetAspectRatio(editorSizeKey.value) || 1),
+    }));
 
     let marketEventUnsubscribe = null;
     let eventCheckInterval = null;
@@ -1416,11 +1421,14 @@ export default {
             size: uploadedPhoto.size,
             type: uploadedPhoto.type,
             quantity: item?.quantity || 1,
+            // Physical magnet size so the order list / print template render the right shape.
+            sizeKey: editorSizeKey.value,
             editMeta: item?.edit
               ? {
                   frameId: item.edit.frameId,
                   frameSource: item.edit.frameSource,
                   isEdited: item.edit.isEdited,
+                  rotation: item.edit.rotation || 0,
                 }
               : null,
           };
@@ -1518,6 +1526,9 @@ export default {
               // Only add path if it's defined and not empty
               if (photo.path) {
                 photoData.path = photo.path;
+              }
+              if (photo.sizeKey) {
+                photoData.sizeKey = photo.sizeKey;
               }
               allPhotos.push(photoData);
               allQuantities.push(photo.quantity || 1);
@@ -2565,6 +2576,7 @@ export default {
       selectedProductId,
       selectedProduct,
       editorSizeKey,
+      photoFrameAspectStyle,
       loadingProducts,
       submitting,
       canSubmit,
