@@ -12,24 +12,33 @@ export function useSquarePhotoEditor(viewportSizeRef) {
   const hasMoved = ref(false);
   const pinchState = ref(null);
 
-  const getViewportSize = () => {
-    const size = viewportSizeRef?.value ?? viewportSizeRef ?? 320;
-    return Number(size) || 320;
+  const getViewportDims = () => {
+    const raw = viewportSizeRef?.value ?? viewportSizeRef ?? 320;
+    if (raw && typeof raw === 'object') {
+      const width = Number(raw.width) || 320;
+      const height = Number(raw.height) || width;
+      return { width, height };
+    }
+    const n = Number(raw) || 320;
+    return { width: n, height: n };
   };
 
-  const getMaxTranslate = (scale) => {
-    const containerSize = getViewportSize();
+  const getViewportSize = () => getViewportDims().width;
+
+  const getMaxTranslate = (scale, axisSize) => {
     const baseMovement = 100;
-    const scaleBasedMovement = (containerSize / 2) * (scale - 1);
+    const scaleBasedMovement = (axisSize / 2) * (scale - 1);
     return baseMovement + Math.max(0, scaleBasedMovement);
   };
 
   const clampTransform = (next) => {
-    const maxTranslate = getMaxTranslate(next.scale);
+    const { width, height } = getViewportDims();
+    const maxX = getMaxTranslate(next.scale, width);
+    const maxY = getMaxTranslate(next.scale, height);
     return {
       scale: Math.max(0.5, Math.min(4, next.scale)),
-      x: Math.max(-maxTranslate, Math.min(maxTranslate, next.x)),
-      y: Math.max(-maxTranslate, Math.min(maxTranslate, next.y)),
+      x: Math.max(-maxX, Math.min(maxX, next.x)),
+      y: Math.max(-maxY, Math.min(maxY, next.y)),
     };
   };
 
@@ -44,7 +53,7 @@ export function useSquarePhotoEditor(viewportSizeRef) {
   const fillSquare = () => {
     const { width, height } = naturalSize.value;
     if (width > 0 && height > 0) {
-      setTransform(getFillSquareTransform(width, height, getViewportSize()));
+      setTransform(getFillSquareTransform(width, height, getViewportDims()));
     }
   };
 

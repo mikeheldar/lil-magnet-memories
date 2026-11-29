@@ -251,6 +251,7 @@
                 v-model="showPhotoEditor"
                 :photo-item="editingPhotoItem"
                 :checked-in-event="checkedInEvent"
+                :size-key="editorSizeKey"
                 @saved="onPhotoEditorSaved"
               />
             </div>
@@ -868,6 +869,7 @@ import {
   revokePhotoItemUrls,
 } from '../utils/photoItems.js';
 import { fileToDataUrl } from '../utils/squarePhotoCanvas.js';
+import { resolveProductSizeKey } from '../config/magnetSizes.js';
 
 export default {
   name: 'PhotoUploadPage',
@@ -1049,6 +1051,7 @@ export default {
           isDefault: Boolean(foundInProducts.isDefault),
           category: foundInProducts.category || null,
           productType: foundInProducts.productType || null,
+          sizeKey: foundInProducts.sizeKey || foundInProducts.size || foundInProducts.magnetSize || null,
         };
       }
 
@@ -1060,6 +1063,11 @@ export default {
       );
       return null;
     });
+    // Physical magnet size for the selected product (drives the editor's preview shape
+    // + baked output). Admin can set an explicit `sizeKey`; otherwise it is inferred
+    // from the product name/description (e.g. "2x3 Photo Magnet" → the 2×3 rectangle).
+    const editorSizeKey = computed(() => resolveProductSizeKey(selectedProduct.value));
+
     let marketEventUnsubscribe = null;
     let eventCheckInterval = null;
     const hadEventOnLoad = ref(false);
@@ -2556,6 +2564,7 @@ export default {
       productOptions,
       selectedProductId,
       selectedProduct,
+      editorSizeKey,
       loadingProducts,
       submitting,
       canSubmit,

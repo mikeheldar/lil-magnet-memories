@@ -10,17 +10,26 @@ function loadImage(src) {
   });
 }
 
-function getContainedDisplaySize(imgWidth, imgHeight, containerSize) {
-  const aspectRatio = imgWidth / imgHeight;
-  if (aspectRatio > 1) {
-    return {
-      width: containerSize,
-      height: containerSize / aspectRatio,
-    };
+/** Normalize a viewport/size arg that may be a number (square) or { width, height }. */
+function normalizeSize(size, fallback = 320) {
+  if (size && typeof size === 'object') {
+    const width = Number(size.width) || fallback;
+    const height = Number(size.height) || width;
+    return { width, height };
   }
+  const n = Number(size) || fallback;
+  return { width: n, height: n };
+}
+
+/**
+ * Size of an image scaled to fit (contain) inside a container box.
+ * `containerHeight` defaults to `containerWidth` so square callers are unchanged.
+ */
+function getContainedDisplaySize(imgWidth, imgHeight, containerWidth, containerHeight = containerWidth) {
+  const scale = Math.min(containerWidth / imgWidth, containerHeight / imgHeight);
   return {
-    width: containerSize * aspectRatio,
-    height: containerSize,
+    width: imgWidth * scale,
+    height: imgHeight * scale,
   };
 }
 
@@ -32,16 +41,20 @@ export function getInitialTransformForImage() {
   };
 }
 
-/** Match Print Template autoZoom: scale until image touches all four inner edges. */
+/**
+ * Match Print Template autoZoom: scale until the image touches all four inner edges
+ * of the viewport. `viewportSize` may be a number (square) or { width, height }.
+ */
 export function getFillSquareTransform(naturalWidth, naturalHeight, viewportSize) {
-  const containerSize = viewportSize;
+  const { width: vpWidth, height: vpHeight } = normalizeSize(viewportSize);
   const { width: displayedWidth, height: displayedHeight } = getContainedDisplaySize(
     naturalWidth,
     naturalHeight,
-    containerSize
+    vpWidth,
+    vpHeight
   );
-  const scaleX = containerSize / displayedWidth;
-  const scaleY = containerSize / displayedHeight;
+  const scaleX = vpWidth / displayedWidth;
+  const scaleY = vpHeight / displayedHeight;
 
   return {
     scale: Math.max(scaleX, scaleY),
@@ -63,26 +76,34 @@ export async function bakeSquarePhoto({
   viewportSize,
   frameUrl = null,
   outputSize = OUTPUT_SIZE,
+  outputWidth,
+  outputHeight,
   mimeType = 'image/jpeg',
   quality = 0.92,
 }) {
   const img = await loadImage(source);
+  const outW = outputWidth ?? outputSize;
+  const outH = outputHeight ?? outputSize;
+  const vp = normalizeSize(viewportSize);
+
   const canvas = document.createElement('canvas');
-  canvas.width = outputSize;
-  canvas.height = outputSize;
+  canvas.width = outW;
+  canvas.height = outH;
   const ctx = canvas.getContext('2d');
 
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, outputSize, outputSize);
+  ctx.fillRect(0, 0, outW, outH);
 
-  const containerSize = viewportSize;
   const { width: displayedWidth, height: displayedHeight } = getContainedDisplaySize(
     img.naturalWidth,
     img.naturalHeight,
-    containerSize
+    vp.width,
+    vp.height
   );
 
-  const scaleFactor = outputSize / containerSize;
+  // Viewport aspect matches output aspect (both derive from the magnet size), so a
+  // single scale factor maps viewport px → output px on both axes.
+  const scaleFactor = outW / vp.width;
   const userScale = transform?.scale ?? 1;
   const drawX = (transform?.x ?? 0) * scaleFactor;
   const drawY = (transform?.y ?? 0) * scaleFactor;
@@ -90,14 +111,14 @@ export async function bakeSquarePhoto({
   const drawH = displayedHeight * userScale * scaleFactor;
 
   ctx.save();
-  ctx.translate(outputSize / 2 + drawX, outputSize / 2 + drawY);
+  ctx.translate(outW / 2 + drawX, outH / 2 + drawY);
   ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
   ctx.restore();
 
   if (frameUrl) {
     try {
       const frameImg = await loadImage(frameUrl);
-      ctx.drawImage(frameImg, 0, 0, outputSize, outputSize);
+      ctx.drawImage(frameImg, 0, 0, outW, outH);
     } catch (error) {
       console.warn('Failed to draw frame overlay:', error);
     }
