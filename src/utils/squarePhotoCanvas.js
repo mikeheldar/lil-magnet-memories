@@ -49,10 +49,21 @@ export function normalizeRotation(deg) {
 }
 
 /**
- * Match Print Template autoZoom: scale until the image touches all four inner edges
- * of the viewport. `viewportSize` may be a number (square) or { width, height }.
+ * Match the editor/CSS preview model: the photo is object-fit:contained into the
+ * viewport, THEN rotated, THEN scaled about center. Cover scale must use the
+ * unrotated contained size and account for 90°/270° swapping the on-screen
+ * footprint — swapping natural W/H first (old approach) under-scales to ~1 and
+ * leaves a white border.
+ *
+ * `viewportSize` may be a number (square) or { width, height }.
+ * `rotationDeg` is optional (0/90/180/270).
  */
-export function getFillSquareTransform(naturalWidth, naturalHeight, viewportSize) {
+export function getFillSquareTransform(
+  naturalWidth,
+  naturalHeight,
+  viewportSize,
+  rotationDeg = 0
+) {
   const { width: vpWidth, height: vpHeight } = normalizeSize(viewportSize);
   const { width: displayedWidth, height: displayedHeight } = getContainedDisplaySize(
     naturalWidth,
@@ -60,11 +71,13 @@ export function getFillSquareTransform(naturalWidth, naturalHeight, viewportSize
     vpWidth,
     vpHeight
   );
-  const scaleX = vpWidth / displayedWidth;
-  const scaleY = vpHeight / displayedHeight;
+  const rot = normalizeRotation(rotationDeg);
+  // After a 90°/270° rotate, the contained box's screen axes swap.
+  const coverW = rot === 90 || rot === 270 ? displayedHeight : displayedWidth;
+  const coverH = rot === 90 || rot === 270 ? displayedWidth : displayedHeight;
 
   return {
-    scale: Math.max(scaleX, scaleY),
+    scale: Math.max(vpWidth / coverW, vpHeight / coverH),
     x: 0,
     y: 0,
   };

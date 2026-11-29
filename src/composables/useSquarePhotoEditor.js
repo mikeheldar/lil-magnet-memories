@@ -55,12 +55,10 @@ export function useSquarePhotoEditor(viewportSizeRef) {
   const fillSquare = () => {
     const { width, height } = naturalSize.value;
     if (width > 0 && height > 0) {
-      // When the photo is rotated 90°/270°, its effective footprint inside the
-      // viewport has width/height swapped, so fill must be computed on the swapped dims.
+      // Pass real natural dims + current rotation. getFillSquareTransform accounts for
+      // CSS object-fit:contain then rotate (swapping natural dims first under-scales).
       const rot = normalizeRotation(transform.value.rotation);
-      const effW = rot === 90 || rot === 270 ? height : width;
-      const effH = rot === 90 || rot === 270 ? width : height;
-      const fill = getFillSquareTransform(effW, effH, getViewportDims());
+      const fill = getFillSquareTransform(width, height, getViewportDims(), rot);
       setTransform({ ...fill, rotation: rot });
     }
   };
