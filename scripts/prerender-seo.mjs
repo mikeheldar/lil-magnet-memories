@@ -642,7 +642,17 @@ async function main() {
     console.warn(`Fallback copy for ${route}`);
   };
 
+  // Chromium DOM-scrape prerender is OPT-IN (SEO_PRERENDER_BROWSER=1). On Vercel it is
+  // slow, needs a ~150MB download, and can hang/throw mid-build — while adding no SEO the
+  // fast fallback + Firestore-REST path below doesn't already produce (per-route head tags
+  // for static routes, Product/Article JSON-LD for detail pages). Default = skip it.
+  const useBrowser = process.env.SEO_PRERENDER_BROWSER === '1';
   try {
+    if (!useBrowser) {
+      throw new Error(
+        'browser prerender disabled by default — set SEO_PRERENDER_BROWSER=1 to enable'
+      );
+    }
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
     context = await browser.newContext();
     page = await context.newPage();
@@ -744,7 +754,7 @@ async function main() {
       );
     }
   } catch (browserErr) {
-    console.warn(`Browser launch failed, using fallback route copies: ${browserErr.message}`);
+    console.warn(`Skipping browser prerender, using fallback route copies: ${browserErr.message}`);
     for (const route of SEO_ROUTES) {
       writeFallbackRoute(route);
     }
@@ -865,8 +875,33 @@ async function main() {
   console.log(`\nPrerendered ${rendered.length} routes to ${outDir}`);
 }
 
+// SEO prerender is an ENHANCEMENT layered on top of the SPA — it must never block a
+// deploy. main() copies the full working SPA into dist/prerender up front (before any
+// enrichment), so once that output exists the app is shippable even if a later step
+// (chromium, Firestore REST, a route edge case) throws. Only a failure that leaves no
+// deployable output (e.g. the SPA build itself is missing) is a real build failure.
+// Without this, any SEO hiccup would exit 1 and make Vercel discard an otherwise-good
+// build, silently pinning the branch to its last successful deploy.
 main().catch((err) => {
-  console.error(err);
+  console.error('\nSEO prerender step failed:', err);
+  const indexHtml = join(outDir, 'index.html');
+  try {
+    if (!existsSync(indexHtml) && existsSync(spaDir)) {
+      // Last-ditch: make sure the plain SPA is still shipped.
+      rmSync(outDir, { recursive: true, force: true });
+      cpSync(spaDir, outDir, { recursive: true });
+    }
+  } catch (copyErr) {
+    console.error('Fallback copy of SPA output also failed:', copyErr);
+  }
+  if (existsSync(indexHtml)) {
+    console.warn(
+      '\n⚠️  Shipping the SPA build without full SEO enrichment — deploy continues. ' +
+        'Fix the prerender error above to restore per-route head tags.'
+    );
+    process.exit(0);
+  }
+  console.error('\nNo deployable output in dist/prerender — failing the build.');
   process.exit(1);
 });
 
