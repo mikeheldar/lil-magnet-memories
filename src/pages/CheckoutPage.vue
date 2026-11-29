@@ -428,8 +428,28 @@
                   </div>
                 </q-card-section>
 
+                <!-- Free order: promo covers the full total, no payment needed -->
+                <q-card-section
+                  v-if="selectedShippingOption && isFreeOrder"
+                  class="bg-green-1"
+                >
+                  <div class="row items-center q-mb-xs">
+                    <q-icon
+                      name="celebration"
+                      color="positive"
+                      size="24px"
+                      class="q-mr-sm"
+                    />
+                    <div class="text-h6">No payment required</div>
+                  </div>
+                  <div class="text-body2 text-grey-8">
+                    Your promo code covers the full order total — no card needed.
+                    Just place your order below.
+                  </div>
+                </q-card-section>
+
                 <!-- Payment Options -->
-                <q-card-section v-if="selectedShippingOption">
+                <q-card-section v-if="selectedShippingOption && !isFreeOrder">
                   <div class="text-h6 q-mb-md">Payment Method</div>
 
                   <!-- Apple Pay Collapsible Section (default expanded) -->
@@ -763,10 +783,12 @@
                   <!-- Submit button (shown when credit card section is expanded OR when Apple Pay is not available) -->
                   <q-btn
                     v-if="
-                      showCreditCardSection || !availablePaymentMethods.applePay
+                      isFreeOrder ||
+                      showCreditCardSection ||
+                      !availablePaymentMethods.applePay
                     "
                     color="primary"
-                    label="Place Order"
+                    :label="isFreeOrder ? 'Place Free Order' : 'Place Order'"
                     icon="check"
                     size="lg"
                     class="full-width"
@@ -1389,6 +1411,11 @@ export default {
       return false;
     });
     const requiresBillingAddress = computed(() => {
+      // A $0 order (promo covers the full total) collects no card, so there is
+      // no billing address to require.
+      if (isFreeOrder.value) {
+        return false;
+      }
       // Apple Pay doesn't require billing address (handled by Apple Pay sheet)
       // Check both selectedPaymentOption and applePayToken to handle cases where
       // Apple Pay button is clicked but selectedPaymentOption isn't set yet
@@ -1830,6 +1857,12 @@ export default {
       return 0;
     });
 
+    // When a promo code (or combination) brings the total to $0, no payment
+    // method is needed — the order can be placed without a card.
+    const isFreeOrder = computed(
+      () => cartItems.value.length > 0 && Number(orderTotal.value) <= 0
+    );
+
     const applyPromoCode = async () => {
       const code = (promoCodeInput.value || '').trim();
       if (!code) return;
@@ -2193,7 +2226,8 @@ export default {
       if (!skipShipping.value && !selectedShippingOption.value) {
         return false;
       }
-      if (!selectedPaymentOption.value) {
+      // A free order (promo covers the full total) needs no payment method.
+      if (!isFreeOrder.value && !selectedPaymentOption.value) {
         return false;
       }
       // Validate that all photos are uploaded before allowing payment
@@ -4383,18 +4417,22 @@ export default {
               address: shippingAddressData,
             }
           : null;
-        const paymentProcessor =
-          selectedPaymentOption.value === 'square_card'
-            ? 'square'
-            : selectedPaymentOption.value === 'paypal'
-            ? 'paypal'
-            : selectedPaymentOption.value === 'apple_pay'
-            ? 'apple'
-            : selectedPaymentOption.value === 'google_pay'
-            ? 'google'
-            : selectedPaymentOption.value === 'pay_at_event'
-            ? 'in_person'
-            : null;
+        // Promo code brought the total to $0 — place the order with no payment.
+        const freeOrder = isFreeOrder.value;
+
+        const paymentProcessor = freeOrder
+          ? 'free'
+          : selectedPaymentOption.value === 'square_card'
+          ? 'square'
+          : selectedPaymentOption.value === 'paypal'
+          ? 'paypal'
+          : selectedPaymentOption.value === 'apple_pay'
+          ? 'apple'
+          : selectedPaymentOption.value === 'google_pay'
+          ? 'google'
+          : selectedPaymentOption.value === 'pay_at_event'
+          ? 'in_person'
+          : null;
 
         const totalMagnets = cartItemsSnapshot.reduce(
           (sum, item) => sum + getCartItemQuantity(item),
@@ -4405,7 +4443,7 @@ export default {
         // This ensures we have an order record even if payment processing fails
         // Initial order status is 'pending_payment' - will be updated to 'paid' after successful payment
         const initialPaymentOptionPayload = {
-          type: selectedPaymentOption.value,
+          type: freeOrder ? 'free' : selectedPaymentOption.value,
           processor: paymentProcessor,
           paymentId: null, // Will be set after payment
           paidAt: null,
@@ -4462,9 +4500,20 @@ export default {
         let paymentOptionPayload = initialPaymentOptionPayload; // Start with initial payload, will be updated after payment
 
         // Use applePayToken as reliable indicator - selectedPaymentOption can be reset by watchers during async flow
-        const isApplePayFlow = !!applePayToken.value;
+        const isApplePayFlow = !!applePayToken.value && !freeOrder;
 
-        if (selectedPaymentOption.value === 'square_card' && !isApplePayFlow) {
+        if (freeOrder) {
+          // $0 total — nothing to charge. Synthesize a COMPLETED, $0 payment
+          // record so the order is marked paid and the confirmation flow runs.
+          console.log('🎁 Free order ($0 total) — skipping payment processing');
+          squarePaymentDetails = {
+            id: `FREE-${orderNumber}`,
+            status: 'COMPLETED',
+            createdAt: new Date().toISOString(),
+            receiptUrl: null,
+            amountMoney: { amount: '0', currency: 'USD' },
+          };
+        } else if (selectedPaymentOption.value === 'square_card' && !isApplePayFlow) {
           squarePaymentDetails = await processSquareCardPayment(orderNumber);
           logProcessingTime('Square card payment processed');
         } else if (isApplePayFlow) {
@@ -4578,7 +4627,9 @@ export default {
             savedOrderId,
             status: squarePaymentDetails.status,
           });
-          const effectivePaymentType = isApplePayFlow
+          const effectivePaymentType = freeOrder
+            ? 'free'
+            : isApplePayFlow
             ? 'apple_pay'
             : selectedPaymentOption.value;
           paymentOptionPayload = {
@@ -4719,7 +4770,8 @@ export default {
         }
 
         // If for some reason we still have 0 but we have items, calculate it
-        if (displayTotalAmount === 0 && cartItems.value.length > 0) {
+        // (never for a free order — $0 is the correct, intended total there)
+        if (!freeOrder && displayTotalAmount === 0 && cartItems.value.length > 0) {
           displayTotalAmount = cartSubtotal.value + shippingCost.value + tax.value;
           console.log('⚠️ Calculated displayTotalAmount from subtotal + shipping + tax:', displayTotalAmount);
         }
