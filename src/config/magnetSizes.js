@@ -42,8 +42,8 @@ export const MAGNET_SIZES = {
     heightIn: 3,
     printWidthIn: 2.0625,
     printHeightIn: 3.0625,
-    // Vendor Create Template cut numbers still pending — sheet geometry below is derived
-    // from the reference landscape 2×3 sheet (2 cols × 3 rows) and is safe for preview.
+    // Sheet geometry matched to the vendor landscape 2×3 reference on letter (8.5×11):
+    // 2 cols × 3 rows of 3"×2" cells, ~0.6" column gutter, ~1.1" row gutter (photo edge to edge).
     print: null,
     sheet: {
       cols: 2,
@@ -52,11 +52,12 @@ export const MAGNET_SIZES = {
       cellOrientation: 'landscape',
       cellWidthIn: 3.0,
       cellHeightIn: 2.0,
-      gapXIn: 0.55,
-      // Extra vertical gap leaves room for the per-magnet label above each cell.
-      gapYIn: 0.85,
+      gapXIn: 0.6,
+      // Photo-edge to photo-edge vertical gap (labels sit above each photo, outside the frame).
+      gapYIn: 1.1,
       pagePaddingXIn: 0.55,
-      pagePaddingYIn: 0.4,
+      // Top padding to the first photo row (labels render above this).
+      pagePaddingYIn: 0.87,
       estimated: true,
     },
   },

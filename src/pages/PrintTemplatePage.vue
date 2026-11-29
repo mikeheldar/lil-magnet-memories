@@ -227,47 +227,64 @@
               class="print-page"
               :class="{ 'print-page--rect2x3': page.layout === 'rect2x3' }"
             >
-              <!-- 2×3 rectangle sheet (landscape cells, vendor-style) -->
-              <div v-if="page.layout === 'rect2x3'" class="print-grid print-grid--rect2x3">
-                <div
-                  v-for="(photo, gridIndex) in page.photos"
-                  :key="`rect-${pageIndex}-${gridIndex}-${getPhotoKey(photo)}`"
-                  class="print-rect-cell"
-                >
-                  <div class="rect-magnet-label">
-                    {{ rectMagnetLabel(photo) }}
+              <!-- 2×3 rectangle sheet (landscape cells, vendor reference spacing) -->
+              <div v-if="page.layout === 'rect2x3'" class="rect-sheet">
+                <div class="rect-sheet-photos">
+                  <!-- Outer border + corners (same language as square magnets) -->
+                  <div class="rect-sheet-outer" aria-hidden="true">
+                    <svg class="outer-frame primary rect-sheet-frame" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <rect x="0.5" y="0.5" width="99" height="99" rx="0.5" ry="0.5" />
+                    </svg>
+                    <svg class="outer-frame secondary rect-sheet-frame" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <rect x="0.5" y="0.5" width="99" height="99" rx="0.5" ry="0.5" />
+                    </svg>
+                    <div class="corner-triangle corner-triangle-outer corner-triangle-top-left" />
+                    <div class="corner-triangle corner-triangle-inner corner-triangle-inner-top-left" />
+                    <div class="corner-triangle corner-triangle-outer corner-triangle-top-right" />
+                    <div class="corner-triangle corner-triangle-inner corner-triangle-inner-top-right" />
+                    <div class="corner-triangle corner-triangle-outer corner-triangle-bottom-left" />
+                    <div class="corner-triangle corner-triangle-inner corner-triangle-inner-bottom-left" />
+                    <div class="corner-triangle corner-triangle-outer corner-triangle-bottom-right" />
+                    <div class="corner-triangle corner-triangle-inner corner-triangle-inner-bottom-right" />
                   </div>
-                  <div
-                    class="rect-photo-frame"
-                    :class="{
-                      'selected-photo': isPhotoSelected(photo),
-                      'test-environment': isTestEnvironment,
-                      'rect-photo-frame--rotate-portrait': needsSheetRotate(photo),
-                    }"
-                  >
-                    <div class="rect-magnet-id">{{ rectMagnetId(photo, pageIndex, gridIndex) }}</div>
+
+                  <div class="print-grid print-grid--rect2x3">
                     <div
-                      class="image-wrapper"
-                      :style="getRectImageStyle(photo)"
-                      @mousedown="startDrag($event, photo)"
-                      @touchstart="startDrag($event, photo)"
-                      @wheel.prevent="handleWheel($event, photo)"
-                      @click.stop="selectPhoto(photo)"
+                      v-for="(photo, gridIndex) in page.photos"
+                      :key="`rect-${pageIndex}-${gridIndex}-${getPhotoKey(photo)}`"
+                      class="print-rect-cell"
                     >
-                      <img
-                        :src="getImageSource(photo)"
-                        :alt="photo.name || `Photo ${gridIndex + 1}`"
-                        class="print-image"
-                        draggable="false"
-                        @load="handleImageLoad($event, photo)"
-                        @error="handleImageError($event, photo)"
-                      />
+                      <div class="rect-magnet-label">
+                        {{ rectMagnetLabel(photo) }}
+                      </div>
+                      <div
+                        class="rect-photo-frame"
+                        :class="{
+                          'selected-photo': isPhotoSelected(photo),
+                          'test-environment': isTestEnvironment,
+                          'rect-photo-frame--rotate-portrait': needsSheetRotate(photo),
+                        }"
+                      >
+                        <div class="rect-magnet-id">{{ rectMagnetId(photo, pageIndex, gridIndex) }}</div>
+                        <div
+                          class="image-wrapper"
+                          :style="getRectImageStyle(photo)"
+                          @mousedown="startDrag($event, photo)"
+                          @touchstart="startDrag($event, photo)"
+                          @wheel.prevent="handleWheel($event, photo)"
+                          @click.stop="selectPhoto(photo)"
+                        >
+                          <img
+                            :src="getImageSource(photo)"
+                            :alt="photo.name || `Photo ${gridIndex + 1}`"
+                            class="print-image"
+                            draggable="false"
+                            @load="handleImageLoad($event, photo)"
+                            @error="handleImageError($event, photo)"
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <!-- Cut marks -->
-                    <div class="rect-cut-mark rect-cut-mark--tl" aria-hidden="true" />
-                    <div class="rect-cut-mark rect-cut-mark--tr" aria-hidden="true" />
-                    <div class="rect-cut-mark rect-cut-mark--bl" aria-hidden="true" />
-                    <div class="rect-cut-mark rect-cut-mark--br" aria-hidden="true" />
                   </div>
                 </div>
               </div>
@@ -1581,45 +1598,89 @@ export default {
   .print-page--rect2x3 {
     --rect-cell-w: 3in !important;
     --rect-cell-h: 2in !important;
-    --rect-gap-x: 0.55in !important;
-    --rect-gap-y: 0.55in !important;
+    --rect-gap-x: 0.6in !important;
+    --rect-gap-y: 1.1in !important;
+    --rect-sheet-w: calc(2 * var(--rect-cell-w) + var(--rect-gap-x)) !important;
+    --rect-sheet-h: calc(3 * var(--rect-cell-h) + 2 * var(--rect-gap-y)) !important;
+    padding: 0.87in 0.55in 0.5in !important;
+    align-items: center !important;
+  }
+
+  .rect-sheet {
+    width: var(--rect-sheet-w) !important;
+    margin: 0 auto !important;
+  }
+
+  .rect-sheet-photos {
+    position: relative !important;
+    width: var(--rect-sheet-w) !important;
+    height: var(--rect-sheet-h) !important;
+  }
+
+  .rect-sheet-outer {
+    position: absolute !important;
+    inset: 0 !important;
+    pointer-events: none !important;
+    z-index: 5 !important;
+  }
+
+  .rect-sheet-outer .rect-sheet-frame {
+    position: absolute !important;
+    width: 100% !important;
+    height: 100% !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    margin: 0 !important;
+  }
+
+  .rect-sheet-outer .outer-frame.secondary.rect-sheet-frame {
+    width: calc(100% + 7.6px) !important;
+    height: calc(100% + 7.6px) !important;
+    left: -3.5px !important;
+    top: -2px !important;
+    opacity: 0.6 !important;
   }
 
   .print-grid--rect2x3 {
     display: grid !important;
     grid-template-columns: repeat(2, var(--rect-cell-w)) !important;
-    grid-auto-rows: auto !important;
+    grid-template-rows: repeat(3, var(--rect-cell-h)) !important;
     column-gap: var(--rect-gap-x) !important;
     row-gap: var(--rect-gap-y) !important;
-    justify-content: center !important;
-    align-content: start !important;
-    width: 100% !important;
-    margin: 0 auto !important;
+    width: var(--rect-sheet-w) !important;
+    height: var(--rect-sheet-h) !important;
+    margin: 0 !important;
   }
 
   .print-rect-cell {
+    position: relative !important;
     width: var(--rect-cell-w) !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
+    height: var(--rect-cell-h) !important;
     page-break-inside: avoid !important;
   }
 
   .rect-magnet-label {
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 100% !important;
+    margin-bottom: 0.1in !important;
     font-size: 9pt !important;
     font-weight: 600 !important;
-    margin-bottom: 0.08in !important;
-    text-align: center !important;
+    text-align: left !important;
     width: 100% !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
 
   .rect-photo-frame {
-    position: relative !important;
-    width: var(--rect-cell-w) !important;
-    height: var(--rect-cell-h) !important;
+    position: absolute !important;
+    inset: 0 !important;
     overflow: hidden !important;
     background: #fff !important;
-    border: 0.5pt solid #222 !important;
     box-sizing: border-box !important;
   }
 
@@ -1656,40 +1717,6 @@ export default {
     left: 50% !important;
     transform: translate(-50%, -50%) rotate(-90deg) !important;
   }
-
-  .rect-cut-mark {
-    position: absolute !important;
-    width: 10px !important;
-    height: 10px !important;
-    pointer-events: none !important;
-    z-index: 4 !important;
-  }
-
-  .rect-cut-mark::before,
-  .rect-cut-mark::after {
-    content: '' !important;
-    position: absolute !important;
-    background: #111 !important;
-  }
-
-  .rect-cut-mark::before {
-    width: 10px !important;
-    height: 1px !important;
-    top: 4.5px !important;
-    left: 0 !important;
-  }
-
-  .rect-cut-mark::after {
-    width: 1px !important;
-    height: 10px !important;
-    top: 0 !important;
-    left: 4.5px !important;
-  }
-
-  .rect-cut-mark--tl { top: -5px !important; left: -5px !important; }
-  .rect-cut-mark--tr { top: -5px !important; right: -5px !important; }
-  .rect-cut-mark--bl { bottom: -5px !important; left: -5px !important; }
-  .rect-cut-mark--br { bottom: -5px !important; right: -5px !important; }
 
   .print-square-container {
     width: var(--outer-square-size) !important;
@@ -2427,51 +2454,103 @@ export default {
     border-radius: 4px;
   }
 
-  /* ——— 2×3 rectangle print sheet (landscape cells) ——— */
+  /* ——— 2×3 rectangle print sheet (landscape cells, vendor reference) ——— */
   .print-page--rect2x3 {
     --rect-cell-w: 3in;
     --rect-cell-h: 2in;
-    --rect-gap-x: 0.55in;
-    --rect-gap-y: 0.55in;
+    --rect-gap-x: 0.6in;
+    --rect-gap-y: 1.1in;
+    --rect-sheet-w: calc(2 * var(--rect-cell-w) + var(--rect-gap-x));
+    --rect-sheet-h: calc(3 * var(--rect-cell-h) + 2 * var(--rect-gap-y));
+    padding: 0.87in 0.55in 0.5in;
+    align-items: center;
+  }
+
+  .rect-sheet {
+    width: var(--rect-sheet-w);
+    margin: 0 auto;
+  }
+
+  .rect-sheet-photos {
+    position: relative;
+    width: var(--rect-sheet-w);
+    height: var(--rect-sheet-h);
+  }
+
+  .rect-sheet-outer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  .rect-sheet-outer .rect-sheet-frame {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+  }
+
+  .rect-sheet-outer .outer-frame.primary.rect-sheet-frame {
+    left: 0;
+    top: 0;
+  }
+
+  .rect-sheet-outer .outer-frame.secondary.rect-sheet-frame {
+    width: calc(100% + 7.6px);
+    height: calc(100% + 7.6px);
+    left: -3.5px;
+    top: -2px;
+    right: auto;
+    bottom: auto;
+    margin: 0;
+    opacity: 0.6;
+    z-index: 0;
   }
 
   .print-grid--rect2x3 {
     display: grid;
     grid-template-columns: repeat(2, var(--rect-cell-w));
-    grid-auto-rows: auto;
+    grid-template-rows: repeat(3, var(--rect-cell-h));
     column-gap: var(--rect-gap-x);
     row-gap: var(--rect-gap-y);
-    justify-content: center;
-    align-content: start;
-    width: 100%;
+    width: var(--rect-sheet-w);
+    height: var(--rect-sheet-h);
+    margin: 0;
   }
 
   .print-rect-cell {
+    position: relative;
     width: var(--rect-cell-w);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+    height: var(--rect-cell-h);
   }
 
   .rect-magnet-label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    margin-bottom: 0.1in;
     font-size: 9pt;
     font-weight: 600;
     line-height: 1.2;
-    margin-bottom: 0.08in;
-    text-align: center;
+    text-align: left;
     width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    color: #222;
   }
 
   .rect-photo-frame {
-    position: relative;
-    width: var(--rect-cell-w);
-    height: var(--rect-cell-h);
+    position: absolute;
+    inset: 0;
     overflow: hidden;
     background: #fff;
-    border: 0.5pt solid #222;
     box-sizing: border-box;
   }
 
@@ -2530,39 +2609,5 @@ export default {
     height: 100%;
     object-fit: cover;
   }
-
-  .rect-cut-mark {
-    position: absolute;
-    width: 10px;
-    height: 10px;
-    pointer-events: none;
-    z-index: 4;
-  }
-
-  .rect-cut-mark::before,
-  .rect-cut-mark::after {
-    content: '';
-    position: absolute;
-    background: #111;
-  }
-
-  .rect-cut-mark::before {
-    width: 10px;
-    height: 1px;
-    top: 4.5px;
-    left: 0;
-  }
-
-  .rect-cut-mark::after {
-    width: 1px;
-    height: 10px;
-    top: 0;
-    left: 4.5px;
-  }
-
-  .rect-cut-mark--tl { top: -5px; left: -5px; }
-  .rect-cut-mark--tr { top: -5px; right: -5px; }
-  .rect-cut-mark--bl { bottom: -5px; left: -5px; }
-  .rect-cut-mark--br { bottom: -5px; right: -5px; }
 }
 </style>
