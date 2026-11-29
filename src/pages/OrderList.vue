@@ -715,7 +715,12 @@ import { useQuasar, useMeta } from 'quasar';
 import { collection, query, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase/config.js';
 import { config } from '../config/environment.js';
-import { getMagnetAspectRatio, resolveProductSizeKey } from '../config/magnetSizes.js';
+import {
+  getMagnetAspectRatio,
+  resolveProductSizeKey,
+  resolvePhotoSizeKey,
+  resolvePhotoFrameOrientation,
+} from '../config/magnetSizes.js';
 
 export default {
   name: 'OrderList',
@@ -1908,9 +1913,9 @@ export default {
       // Prefer an explicit size stamped on the photo/order (new orders carry `sizeKey`);
       // only fall back to the product-text heuristic on the order/item context, never on
       // the photo itself (its `name` is a filename and could false-match "2x3").
-      const key =
-        photo?.sizeKey || context?.sizeKey || resolveProductSizeKey(context || null);
-      return getMagnetAspectRatio(key) || 1;
+      const key = resolvePhotoSizeKey(photo, context);
+      const orientation = resolvePhotoFrameOrientation(photo);
+      return getMagnetAspectRatio(key, orientation) || 1;
     };
 
     // Handle photo loading errors

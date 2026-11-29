@@ -50,7 +50,16 @@
               label="Fill frame"
               @click="editor.fillSquare()"
             />
-            <q-btn dense outline icon="rotate_90_degrees_cw" label="Rotate" @click="editor.rotate(90)" />
+            <q-btn dense outline icon="rotate_90_degrees_cw" label="Rotate photo" @click="editor.rotate(90)" />
+            <q-btn
+              v-if="!isSquare"
+              dense
+              outline
+              color="primary"
+              :icon="frameOrientation === 'landscape' ? 'crop_landscape' : 'crop_portrait'"
+              :label="frameOrientation === 'landscape' ? 'Frame: horizontal' : 'Frame: vertical'"
+              @click="toggleFrameOrientation"
+            />
           </div>
         </div>
         <div v-if="frameOptions.length" class="frame-picker-section q-mt-md">
@@ -132,7 +141,16 @@
         label="Fill frame"
         @click="editor.fillSquare()"
       />
-      <q-btn dense outline icon="rotate_90_degrees_cw" label="Rotate" @click="editor.rotate(90)" />
+      <q-btn dense outline icon="rotate_90_degrees_cw" label="Rotate photo" @click="editor.rotate(90)" />
+      <q-btn
+        v-if="!isSquare"
+        dense
+        outline
+        color="primary"
+        :icon="frameOrientation === 'landscape' ? 'crop_landscape' : 'crop_portrait'"
+        :label="frameOrientation === 'landscape' ? 'Frame: horizontal' : 'Frame: vertical'"
+        @click="toggleFrameOrientation"
+      />
     </div>
     <div v-if="frameOptions.length" class="q-mt-md">
       <div class="text-subtitle2 q-mb-sm">Frames</div>
@@ -178,7 +196,10 @@ import { marketEventService } from '../services/marketEventService.js';
 import {
   getMagnetSize,
   getMagnetOutputSize,
+  getOrientedMagnetSize,
+  normalizeFrameOrientation,
   DEFAULT_MAGNET_SIZE_KEY,
+  DEFAULT_FRAME_ORIENTATION,
 } from '../config/magnetSizes.js';
 
 export default {
@@ -200,11 +221,17 @@ export default {
     const frameOptions = ref([]);
     const selectedFrame = ref(null);
     const editorSourceUrl = ref('');
+    const frameOrientation = ref(DEFAULT_FRAME_ORIENTATION);
 
     const isMobile = computed(() => $q.screen.lt.md);
 
-    const magnetSize = computed(() => getMagnetSize(props.sizeKey));
-    const isSquare = computed(() => magnetSize.value.widthIn === magnetSize.value.heightIn);
+    const magnetSize = computed(() =>
+      getOrientedMagnetSize(props.sizeKey, frameOrientation.value)
+    );
+    const isSquare = computed(() => {
+      const base = getMagnetSize(props.sizeKey);
+      return base.widthIn === base.heightIn;
+    });
     const viewportAspectStyle = computed(() => ({
       aspectRatio: `${magnetSize.value.widthIn} / ${magnetSize.value.heightIn}`,
     }));
@@ -259,10 +286,29 @@ export default {
       await loadFrames();
       const edit = props.photoItem.edit || {};
       editorSourceUrl.value = '';
+      frameOrientation.value = normalizeFrameOrientation(
+        edit.frameOrientation || DEFAULT_FRAME_ORIENTATION,
+        props.sizeKey
+      );
       editor.loadTransform(edit);
       syncFrameFromEdit(edit);
       setTimeout(updateViewportSize, 50);
     };
+
+    const toggleFrameOrientation = () => {
+      if (isSquare.value) return;
+      frameOrientation.value =
+        frameOrientation.value === 'landscape' ? 'portrait' : 'landscape';
+      // Re-measure after aspect change, then re-fill so the photo covers the new frame.
+      setTimeout(() => {
+        updateViewportSize();
+        editor.fillSquare();
+      }, 50);
+    };
+
+    watch(frameOrientation, () => {
+      setTimeout(updateViewportSize, 30);
+    });
 
     watch(
       () => props.modelValue,
@@ -323,7 +369,8 @@ export default {
         updateViewportSize();
         const sourceFile = props.photoItem.originalFile || props.photoItem.file;
         const tempUrl = URL.createObjectURL(sourceFile);
-        const output = getMagnetOutputSize(props.sizeKey);
+        const orientation = normalizeFrameOrientation(frameOrientation.value, props.sizeKey);
+        const output = getMagnetOutputSize(props.sizeKey, 1200, orientation);
         const bakedFile = await bakeSquarePhotoFile({
           source: tempUrl,
           transform: { ...editor.transform.value },
@@ -343,6 +390,8 @@ export default {
             x: editor.transform.value.x,
             y: editor.transform.value.y,
             rotation: editor.transform.value.rotation || 0,
+            frameOrientation: orientation,
+            sizeKey: props.sizeKey,
             frameId: selectedFrame.value?.id || null,
             frameSource: selectedFrame.value?.source || null,
             frameUrl: selectedFrame.value?.url || null,
@@ -367,6 +416,7 @@ export default {
       saving,
       magnetSize,
       isSquare,
+      frameOrientation,
       viewportAspectStyle,
       viewportRef,
       frameOptions,
@@ -376,6 +426,7 @@ export default {
       editor,
       selectFrame,
       clearFrame,
+      toggleFrameOrientation,
       cancel,
       save,
       onEditorImageLoad,

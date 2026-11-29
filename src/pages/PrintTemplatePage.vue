@@ -223,10 +223,59 @@
             :key="pageIndex"
             class="print-page-wrapper"
           >
-            <div class="print-page">
-              <div class="print-grid">
+            <div
+              class="print-page"
+              :class="{ 'print-page--rect2x3': page.layout === 'rect2x3' }"
+            >
+              <!-- 2×3 rectangle sheet (landscape cells, vendor-style) -->
+              <div v-if="page.layout === 'rect2x3'" class="print-grid print-grid--rect2x3">
                 <div
-                  v-for="(photo, gridIndex) in page"
+                  v-for="(photo, gridIndex) in page.photos"
+                  :key="`rect-${pageIndex}-${gridIndex}-${getPhotoKey(photo)}`"
+                  class="print-rect-cell"
+                >
+                  <div class="rect-magnet-label">
+                    {{ rectMagnetLabel(photo) }}
+                  </div>
+                  <div
+                    class="rect-photo-frame"
+                    :class="{
+                      'selected-photo': isPhotoSelected(photo),
+                      'test-environment': isTestEnvironment,
+                      'rect-photo-frame--rotate-portrait': needsSheetRotate(photo),
+                    }"
+                  >
+                    <div class="rect-magnet-id">{{ rectMagnetId(photo, pageIndex, gridIndex) }}</div>
+                    <div
+                      class="image-wrapper"
+                      :style="getRectImageStyle(photo)"
+                      @mousedown="startDrag($event, photo)"
+                      @touchstart="startDrag($event, photo)"
+                      @wheel.prevent="handleWheel($event, photo)"
+                      @click.stop="selectPhoto(photo)"
+                    >
+                      <img
+                        :src="getImageSource(photo)"
+                        :alt="photo.name || `Photo ${gridIndex + 1}`"
+                        class="print-image"
+                        draggable="false"
+                        @load="handleImageLoad($event, photo)"
+                        @error="handleImageError($event, photo)"
+                      />
+                    </div>
+                    <!-- Cut marks -->
+                    <div class="rect-cut-mark rect-cut-mark--tl" aria-hidden="true" />
+                    <div class="rect-cut-mark rect-cut-mark--tr" aria-hidden="true" />
+                    <div class="rect-cut-mark rect-cut-mark--bl" aria-hidden="true" />
+                    <div class="rect-cut-mark rect-cut-mark--br" aria-hidden="true" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Classic 2.5" square branded sheet -->
+              <div v-else class="print-grid">
+                <div
+                  v-for="(photo, gridIndex) in page.photos"
                   :key="`${pageIndex}-${gridIndex}-${getPhotoKey(photo)}`"
                   class="print-square-container"
                 >
@@ -344,13 +393,13 @@
                   :style="borderFrameOverlayStyle(selectedBorderFrame)"
                 />
               </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </div>
-  </div>
-</div>
 
     <!-- Custom border frame picker dialog -->
     <q-dialog v-model="showBorderFrameDialog" persistent>
@@ -399,6 +448,11 @@ import { useRoute } from 'vue-router';
 import { useMeta } from 'quasar';
 import { config } from '../config/environment.js';
 import { getPrintTemplateFrames } from '../services/frameCatalogService.js';
+import {
+  getMagnetSize,
+  resolvePhotoSizeKey,
+  resolvePhotoFrameOrientation,
+} from '../config/magnetSizes.js';
 
 export default {
   name: 'PrintTemplatePage',
@@ -715,18 +769,17 @@ export default {
 
       // Only set initial scale if transform doesn't exist yet (first load)
       if (!photoTransforms.value[key]) {
-        if (naturalWidth > 0 && naturalHeight > 0) {
-          // Default to normal mode (contain)
+        if (naturalWidth > 0 && naturalHeight > 0 && resolvePhotoSizeKey(photo) !== 'rect2x3') {
+          // Square sheet: default to normal mode (contain inside the inner square)
           const initialScale = calculateNormalScale(naturalWidth, naturalHeight);
           photoTransforms.value[key] = {
             scale: initialScale,
             x: 0,
             y: 0,
           };
-          // Default to normal mode (false = normal/contain)
           photoAutoScaleMode.value[key] = false;
         } else {
-          // Fallback if dimensions not available
+          // 2×3 rect sheet uses object-fit: cover in the cell — start at identity.
           photoTransforms.value[key] = {
             scale: 1,
             x: 0,
@@ -1233,17 +1286,61 @@ export default {
       }
     };
 
-    // Organize photos into pages (max 6 per sheet); no null padding — only real photos render
+    // Organize photos into pages by size family (max 6 per sheet). Square and 2×3
+    // never share a page — each layout has its own cell geometry.
     const pages = computed(() => {
-      const pagesArray = [];
-      const photosPerPage = 6;
-
-      for (let i = 0; i < photos.value.length; i += photosPerPage) {
-        pagesArray.push(photos.value.slice(i, i + photosPerPage));
+      const groups = { square: [], rect2x3: [] };
+      for (const photo of photos.value) {
+        const key = resolvePhotoSizeKey(photo);
+        if (key === 'rect2x3') groups.rect2x3.push(photo);
+        else groups.square.push(photo);
       }
 
+      const pagesArray = [];
+      for (const layout of ['square', 'rect2x3']) {
+        const list = groups[layout];
+        const perPage = getMagnetSize(layout).sheet?.cols * getMagnetSize(layout).sheet?.rows || 6;
+        for (let i = 0; i < list.length; i += perPage) {
+          pagesArray.push({
+            layout,
+            photos: list.slice(i, i + perPage),
+          });
+        }
+      }
       return pagesArray;
     });
+
+    // Portrait-edited 2×3 magnets are rotated onto the landscape print sheet
+    // (matches the vendor reference where content appears sideways until cut/turned).
+    const needsSheetRotate = (photo) => {
+      if (resolvePhotoSizeKey(photo) !== 'rect2x3') return false;
+      return resolvePhotoFrameOrientation(photo) === 'portrait';
+    };
+
+    const rectMagnetLabel = (photo) => {
+      const date = new Date().toISOString().slice(0, 10);
+      const base = orderNumber.value || photo?.name || 'Order';
+      return `${base} ${date}`;
+    };
+
+    const rectMagnetId = (photo, pageIndex, gridIndex) => {
+      const raw = String(photo?.id || photo?.name || getPhotoKey(photo) || '');
+      const digits = raw.replace(/\D/g, '');
+      if (digits.length >= 6) return digits.slice(-6);
+      const seed = `${pageIndex}${gridIndex}${raw}`.split('').reduce((n, ch) => n + ch.charCodeAt(0), 0);
+      return String(100000 + (seed % 900000));
+    };
+
+    const getRectImageStyle = (photo) => {
+      const transform = getTransform(photo);
+      const colorSettings = getColorSettingsByKey(getPhotoKey(photo));
+      // Portrait content is CSS-rotated by the frame wrapper; keep pan/zoom relative to the cell.
+      return {
+        transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
+        transformOrigin: 'center center',
+        filter: `brightness(${colorSettings.brightness}%) contrast(${colorSettings.contrast}%) saturate(${colorSettings.saturation}%)`,
+      };
+    };
 
     // Computed property for test environment check
     const isTestEnvironment = computed(() => {
@@ -1306,6 +1403,10 @@ export default {
       zoomStep: ZOOM_STEP,
       moveStep: MOVE_STEP,
       getImageStyle,
+      getRectImageStyle,
+      needsSheetRotate,
+      rectMagnetLabel,
+      rectMagnetId,
       startDrag,
       handleDrag,
       endDrag,
@@ -1476,6 +1577,119 @@ export default {
     width: 100% !important;
     margin: 0 auto !important;
   }
+
+  .print-page--rect2x3 {
+    --rect-cell-w: 3in !important;
+    --rect-cell-h: 2in !important;
+    --rect-gap-x: 0.55in !important;
+    --rect-gap-y: 0.55in !important;
+  }
+
+  .print-grid--rect2x3 {
+    display: grid !important;
+    grid-template-columns: repeat(2, var(--rect-cell-w)) !important;
+    grid-auto-rows: auto !important;
+    column-gap: var(--rect-gap-x) !important;
+    row-gap: var(--rect-gap-y) !important;
+    justify-content: center !important;
+    align-content: start !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+  }
+
+  .print-rect-cell {
+    width: var(--rect-cell-w) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    page-break-inside: avoid !important;
+  }
+
+  .rect-magnet-label {
+    font-size: 9pt !important;
+    font-weight: 600 !important;
+    margin-bottom: 0.08in !important;
+    text-align: center !important;
+    width: 100% !important;
+  }
+
+  .rect-photo-frame {
+    position: relative !important;
+    width: var(--rect-cell-w) !important;
+    height: var(--rect-cell-h) !important;
+    overflow: hidden !important;
+    background: #fff !important;
+    border: 0.5pt solid #222 !important;
+    box-sizing: border-box !important;
+  }
+
+  .rect-magnet-id {
+    position: absolute !important;
+    top: 2px !important;
+    left: 0 !important;
+    right: 0 !important;
+    z-index: 3 !important;
+    text-align: center !important;
+    font-size: 7pt !important;
+    font-weight: 600 !important;
+    color: #111 !important;
+    pointer-events: none !important;
+    transform: rotate(180deg) !important;
+  }
+
+  .rect-photo-frame .image-wrapper {
+    position: absolute !important;
+    inset: 0 !important;
+  }
+
+  .rect-photo-frame .print-image {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+  }
+
+  .rect-photo-frame--rotate-portrait .image-wrapper {
+    inset: auto !important;
+    width: var(--rect-cell-h) !important;
+    height: var(--rect-cell-w) !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) rotate(-90deg) !important;
+  }
+
+  .rect-cut-mark {
+    position: absolute !important;
+    width: 10px !important;
+    height: 10px !important;
+    pointer-events: none !important;
+    z-index: 4 !important;
+  }
+
+  .rect-cut-mark::before,
+  .rect-cut-mark::after {
+    content: '' !important;
+    position: absolute !important;
+    background: #111 !important;
+  }
+
+  .rect-cut-mark::before {
+    width: 10px !important;
+    height: 1px !important;
+    top: 4.5px !important;
+    left: 0 !important;
+  }
+
+  .rect-cut-mark::after {
+    width: 1px !important;
+    height: 10px !important;
+    top: 0 !important;
+    left: 4.5px !important;
+  }
+
+  .rect-cut-mark--tl { top: -5px !important; left: -5px !important; }
+  .rect-cut-mark--tr { top: -5px !important; right: -5px !important; }
+  .rect-cut-mark--bl { bottom: -5px !important; left: -5px !important; }
+  .rect-cut-mark--br { bottom: -5px !important; right: -5px !important; }
 
   .print-square-container {
     width: var(--outer-square-size) !important;
@@ -2212,5 +2426,143 @@ export default {
     background: #f5f5f5;
     border-radius: 4px;
   }
+
+  /* ——— 2×3 rectangle print sheet (landscape cells) ——— */
+  .print-page--rect2x3 {
+    --rect-cell-w: 3in;
+    --rect-cell-h: 2in;
+    --rect-gap-x: 0.55in;
+    --rect-gap-y: 0.55in;
+  }
+
+  .print-grid--rect2x3 {
+    display: grid;
+    grid-template-columns: repeat(2, var(--rect-cell-w));
+    grid-auto-rows: auto;
+    column-gap: var(--rect-gap-x);
+    row-gap: var(--rect-gap-y);
+    justify-content: center;
+    align-content: start;
+    width: 100%;
+  }
+
+  .print-rect-cell {
+    width: var(--rect-cell-w);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .rect-magnet-label {
+    font-size: 9pt;
+    font-weight: 600;
+    line-height: 1.2;
+    margin-bottom: 0.08in;
+    text-align: center;
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rect-photo-frame {
+    position: relative;
+    width: var(--rect-cell-w);
+    height: var(--rect-cell-h);
+    overflow: hidden;
+    background: #fff;
+    border: 0.5pt solid #222;
+    box-sizing: border-box;
+  }
+
+  .rect-photo-frame.test-environment {
+    outline: 2px dashed #f59e0b;
+  }
+
+  .rect-photo-frame.selected-photo {
+    outline: 2px solid #1976d2;
+  }
+
+  .rect-magnet-id {
+    position: absolute;
+    top: 2px;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    text-align: center;
+    font-size: 7pt;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #111;
+    pointer-events: none;
+    transform: rotate(180deg);
+  }
+
+  .rect-photo-frame .image-wrapper {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+  }
+
+  .rect-photo-frame .print-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* Portrait-edited magnets are rotated into the landscape print cell */
+  .rect-photo-frame--rotate-portrait .image-wrapper {
+    inset: auto;
+    width: var(--rect-cell-h);
+    height: var(--rect-cell-w);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-90deg);
+  }
+
+  .rect-photo-frame--rotate-portrait .print-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .rect-cut-mark {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .rect-cut-mark::before,
+  .rect-cut-mark::after {
+    content: '';
+    position: absolute;
+    background: #111;
+  }
+
+  .rect-cut-mark::before {
+    width: 10px;
+    height: 1px;
+    top: 4.5px;
+    left: 0;
+  }
+
+  .rect-cut-mark::after {
+    width: 1px;
+    height: 10px;
+    top: 0;
+    left: 4.5px;
+  }
+
+  .rect-cut-mark--tl { top: -5px; left: -5px; }
+  .rect-cut-mark--tr { top: -5px; right: -5px; }
+  .rect-cut-mark--bl { bottom: -5px; left: -5px; }
+  .rect-cut-mark--br { bottom: -5px; right: -5px; }
 }
 </style>
