@@ -1731,6 +1731,7 @@ export default {
           addCustomUploadToCart({
             productName:
               selectedProduct.value?.description || 'Custom Photo Magnets',
+            sizeKey: editorSizeKey.value,
             photos: photosForCart,
             quantities: photoQuantities.value,
             specialInstructions: formData.value.specialInstructions,
@@ -1811,6 +1812,7 @@ export default {
           addCustomUploadToCart({
             productName:
               selectedProduct.value?.description || 'Custom Photo Magnets',
+            sizeKey: editorSizeKey.value,
             photos: photosForCart,
             quantities: photoQuantities.value,
             specialInstructions: formData.value.specialInstructions,
@@ -1889,6 +1891,7 @@ export default {
           // Add to cart using the cart composable
           const uploadData = {
             productName: selectedProduct.value?.description || 'Magnet',
+            sizeKey: editorSizeKey.value,
             photos: photosForCart,
             quantities: photoQuantities.value || [],
             specialInstructions: formData.value.specialInstructions || '',

@@ -132,7 +132,8 @@ export function resolveProductSizeKey(product) {
   const explicit = product.sizeKey || product.size || product.magnetSize;
   if (explicit && MAGNET_SIZES[explicit]) return explicit;
 
-  const text = `${product.description || ''} ${product.name || ''} ${product.title || ''}`.toLowerCase();
+  // Cart/order items use `productName`; product docs use name/description/title.
+  const text = `${product.description || ''} ${product.name || ''} ${product.title || ''} ${product.productName || ''}`.toLowerCase();
   if (/\b2\s*(?:x|by|×|-)\s*3\b|\brectangle\b|\brect\b/.test(text)) return 'rect2x3';
   return DEFAULT_MAGNET_SIZE_KEY;
 }
@@ -140,6 +141,7 @@ export function resolveProductSizeKey(product) {
 /** Resolve size key from a photo / order fragment. */
 export function resolvePhotoSizeKey(photo, context = null) {
   if (photo?.sizeKey && MAGNET_SIZES[photo.sizeKey]) return photo.sizeKey;
+  if (photo?.editMeta?.sizeKey && MAGNET_SIZES[photo.editMeta.sizeKey]) return photo.editMeta.sizeKey;
   if (context?.sizeKey && MAGNET_SIZES[context.sizeKey]) return context.sizeKey;
   return resolveProductSizeKey(context || photo || null);
 }

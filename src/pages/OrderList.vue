@@ -1728,10 +1728,33 @@ export default {
       let photos = [];
       let quantities = [];
 
+      // Stamp sizeKey onto each photo so the print template can pick square vs 2×3
+      // even when older orders omitted it (infer from cart item product name).
+      const enrichPhoto = (photo, item = null) => {
+        const sizeKey =
+          photo?.sizeKey ||
+          photo?.editMeta?.sizeKey ||
+          item?.sizeKey ||
+          resolveProductSizeKey(item) ||
+          resolvePhotoSizeKey(photo, item);
+        const frameOrientation =
+          photo?.frameOrientation ||
+          photo?.editMeta?.frameOrientation ||
+          null;
+        return {
+          ...photo,
+          ...(sizeKey ? { sizeKey } : {}),
+          ...(frameOrientation ? { frameOrientation } : {}),
+        };
+      };
+
       // Handle different order types
       if (order.photos && order.quantities) {
         // Legacy photo-based orders (UploadPage)
-        photos = order.photos;
+        const orderSizeKey = order.sizeKey || resolveProductSizeKey(order);
+        photos = order.photos.map((photo) =>
+          enrichPhoto(photo, { sizeKey: orderSizeKey, productName: order.productName })
+        );
         quantities = order.quantities;
       } else if (order.cartItems && order.cartItems.length > 0) {
         // Cart-based orders - extract photos from custom upload items
@@ -1743,7 +1766,7 @@ export default {
           customUploadItems.forEach((item) => {
             if (item.photos && item.photos.length > 0) {
               item.photos.forEach((photo, photoIndex) => {
-                photos.push(photo);
+                photos.push(enrichPhoto(photo, item));
                 // Use the quantity from photoQuantities array (indexed by photoIndex)
                 // Fallback to photo.quantity, then item.quantities, then 1
                 const quantity =

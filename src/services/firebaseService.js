@@ -2096,11 +2096,16 @@ class FirebaseService {
             if (photo.size) photoData.size = photo.size;
             if (photo.type) photoData.type = photo.type;
             if (photo.path) photoData.path = photo.path;
+            // Magnet geometry — required for print template / order thumbs
+            if (photo.sizeKey) photoData.sizeKey = photo.sizeKey;
+            if (photo.frameOrientation) photoData.frameOrientation = photo.frameOrientation;
+            if (photo.editMeta) photoData.editMeta = photo.editMeta;
             
             return photoData;
           });
           sanitized.photos = sanitizedPhotos;
         }
+        if (item.sizeKey) sanitized.sizeKey = item.sizeKey;
         
         // Preserve totalCost for custom uploads (critical for order total)
         if (item.isCustomUpload && item.totalCost) {
@@ -2274,11 +2279,16 @@ class FirebaseService {
             size: photo.size || null,
             type: photo.type || null,
           };
+          // Magnet geometry — print template / order list need these
+          if (photo.sizeKey) cleanedPhoto.sizeKey = photo.sizeKey;
+          if (photo.frameOrientation) cleanedPhoto.frameOrientation = photo.frameOrientation;
+          if (photo.editMeta) cleanedPhoto.editMeta = photo.editMeta;
           // Remove preview/base64 data - Firestore doesn't like large base64 strings
           // Only keep the URL which is what we need
           return cleanedPhoto;
         });
       }
+      if (item.sizeKey) cleaned.sizeKey = item.sizeKey;
 
       // CRITICAL: Preserve totalCost for custom uploads (needed for order total)
       if (item.isCustomUpload && item.totalCost) {
