@@ -42,22 +42,22 @@ export const MAGNET_SIZES = {
     heightIn: 3,
     printWidthIn: 2.0625,
     printHeightIn: 3.0625,
-    // Sheet geometry matched to the vendor landscape 2×3 reference on letter (8.5×11):
-    // 2 cols × 3 rows of 3"×2" cells, ~0.6" column gutter, ~1.1" row gutter (photo edge to edge).
+    // Letter sheet: 2 cols × 3 rows of landscape units, each with the same outer-frame +
+    // corner treatment as squares. Inner photo 3"×2"; ~0.35" branded border ring.
     print: null,
     sheet: {
       cols: 2,
       rows: 3,
-      // Print sheet cells are landscape (3W × 2H), matching the vendor reference page.
       cellOrientation: 'landscape',
       cellWidthIn: 3.0,
       cellHeightIn: 2.0,
-      gapXIn: 0.6,
-      // Photo-edge to photo-edge vertical gap (labels sit above each photo, outside the frame).
-      gapYIn: 1.1,
-      pagePaddingXIn: 0.55,
-      // Top padding to the first photo row (labels render above this).
-      pagePaddingYIn: 0.87,
+      borderIn: 0.35,
+      outerWidthIn: 3.7,
+      outerHeightIn: 2.7,
+      gapXIn: 0.2,
+      gapYIn: 0.2,
+      pagePaddingXIn: 0.4,
+      pagePaddingYIn: 0.25,
       estimated: true,
     },
   },
