@@ -36,11 +36,16 @@ export function useSquarePhotoEditor(viewportSizeRef) {
     const { width, height } = getViewportDims();
     const maxX = getMaxTranslate(next.scale, width);
     const maxY = getMaxTranslate(next.scale, height);
+    // Preserve current rotation when callers omit it (pan/zoom used to reset to 0).
+    const rotation =
+      next.rotation !== undefined && next.rotation !== null
+        ? next.rotation
+        : transform.value.rotation;
     return {
       scale: Math.max(0.5, Math.min(4, next.scale)),
       x: Math.max(-maxX, Math.min(maxX, next.x)),
       y: Math.max(-maxY, Math.min(maxY, next.y)),
-      rotation: normalizeRotation(next.rotation),
+      rotation: normalizeRotation(rotation),
     };
   };
 
@@ -110,6 +115,7 @@ export function useSquarePhotoEditor(viewportSizeRef) {
     const y = event.clientY - rect.top - rect.height / 2;
     const scaleDiff = newScale - current.scale;
     setTransform({
+      ...current,
       scale: newScale,
       x: current.x - x * scaleDiff * 0.3,
       y: current.y - y * scaleDiff * 0.3,
@@ -169,7 +175,7 @@ export function useSquarePhotoEditor(viewportSizeRef) {
     const deltaX = clientX - dragStart.value.x;
     const deltaY = clientY - dragStart.value.y;
     setTransform({
-      scale: dragStart.value.transform.scale,
+      ...dragStart.value.transform,
       x: dragStart.value.transform.x + deltaX,
       y: dragStart.value.transform.y + deltaY,
     });

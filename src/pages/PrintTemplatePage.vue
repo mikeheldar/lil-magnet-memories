@@ -52,6 +52,19 @@
                 <span class="label">Selected:</span>
                 <span class="value" :title="selectedPhotoLabel">{{ selectedPhotoLabel }}</span>
               </div>
+              <div
+                v-if="selectedPhotoKey && isPhotoUserEdited(findPhotoByKey(selectedPhotoKey))"
+                class="controls-row q-mb-sm"
+              >
+                <q-toggle
+                  :model-value="!isSelectedPhotoLocked"
+                  color="primary"
+                  dense
+                  :icon="isSelectedPhotoLocked ? 'lock' : 'lock_open'"
+                  :label="isSelectedPhotoLocked ? 'Locked (user edit)' : 'Unlocked for adjust'"
+                  @update:model-value="setSelectedPhotoUnlocked"
+                />
+              </div>
               <div class="controls-group">
             <div class="controls-row">
               <q-btn
@@ -60,7 +73,7 @@
                 icon="zoom_in"
                 color="primary"
                 @click="adjustScale(zoomStep)"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
               <q-btn
                 dense
@@ -68,7 +81,7 @@
                 icon="zoom_out"
                 color="primary"
                 @click="adjustScale(-zoomStep)"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
             </div>
             <div class="controls-row move-controls">
@@ -78,7 +91,7 @@
                 icon="keyboard_arrow_up"
                 color="primary"
                 @click="adjustPosition('y', moveStep * -1)"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
               <div class="controls-row-horizontal">
                 <q-btn
@@ -87,7 +100,7 @@
                   icon="keyboard_arrow_left"
                   color="primary"
                   @click="adjustPosition('x', moveStep * -1)"
-                  :disable="!selectedPhotoKey"
+                  :disable="!selectedPhotoKey || isSelectedPhotoLocked"
                 />
                 <q-btn
                   dense
@@ -95,7 +108,7 @@
                   icon="keyboard_arrow_right"
                   color="primary"
                   @click="adjustPosition('x', moveStep)"
-                  :disable="!selectedPhotoKey"
+                  :disable="!selectedPhotoKey || isSelectedPhotoLocked"
                 />
               </div>
               <q-btn
@@ -104,7 +117,7 @@
                 icon="keyboard_arrow_down"
                 color="primary"
                 @click="adjustPosition('y', moveStep)"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
             </div>
             <div class="controls-row">
@@ -114,7 +127,7 @@
                 icon="restart_alt"
                 label="Reset Selected"
                 @click="resetSelectedTransform"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
             </div>
             <div class="controls-row q-mt-sm">
@@ -124,7 +137,7 @@
                 icon="zoom_in"
                 label="Auto Zoom"
                 @click="autoZoom"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
             </div>
               </div>
@@ -234,8 +247,6 @@
                   :key="`rect-${pageIndex}-${gridIndex}-${getPhotoKey(photo)}`"
                   class="print-rect-container"
                 >
-                  <div class="rect-magnet-label">{{ rectMagnetLabel(photo) }}</div>
-
                   <!-- Outer cutting rectangle (mirrors square outer-frame) -->
                   <svg class="outer-frame primary rect-outer-frame" viewBox="0 0 150 100" preserveAspectRatio="none">
                     <rect x="0.5" y="0.5" width="149" height="99" rx="0.5" ry="0.5" />
@@ -264,9 +275,12 @@
                     :class="{
                       'selected-photo': isPhotoSelected(photo),
                       'test-environment': isTestEnvironment,
+                      'photo-locked': isPhotoLocked(photo),
                     }"
                   >
-                    <div class="rect-magnet-id">{{ rectMagnetId(photo, pageIndex, gridIndex) }}</div>
+                    <div v-if="isPhotoLocked(photo)" class="photo-lock-badge no-print" aria-hidden="true">
+                      <q-icon name="lock" size="14px" />
+                    </div>
                     <!-- Sheet rotate is on its own layer so pan/zoom style can't clobber it -->
                     <div
                       class="rect-sheet-rotate"
@@ -274,6 +288,7 @@
                     >
                       <div
                         class="image-wrapper"
+                        :class="{ 'image-wrapper--locked': isPhotoLocked(photo) }"
                         :style="getRectImageStyle(photo)"
                         @mousedown="startDrag($event, photo)"
                         @touchstart="startDrag($event, photo)"
@@ -344,9 +359,13 @@
                 class="print-square"
                 :class="{
                   'selected-photo': isPhotoSelected(photo),
-                  'test-environment': isTestEnvironment
+                  'test-environment': isTestEnvironment,
+                  'photo-locked': isPhotoLocked(photo),
                 }"
               >
+                <div v-if="isPhotoLocked(photo)" class="photo-lock-badge no-print" aria-hidden="true">
+                  <q-icon name="lock" size="14px" />
+                </div>
                 <!-- Guide lines for cutting alignment - shown in all environments -->
                 <svg
                   class="guide-lines"
@@ -394,6 +413,7 @@
                 </svg>
                 <div
                   class="image-wrapper"
+                  :class="{ 'image-wrapper--locked': isPhotoLocked(photo) }"
                   :style="getImageStyle(photo)"
                   @mousedown="startDrag($event, photo)"
                   @touchstart="startDrag($event, photo)"
@@ -500,6 +520,8 @@ export default {
     // Transformation tracking: map photo URL to transform state
     const photoTransforms = ref({});
     const selectedPhotoKey = ref(null);
+    // Keys the operator has explicitly unlocked (user-edited photos lock by default)
+    const photoUnlocked = ref({});
 
     const INNER_SQUARE_SIZE_INCHES = 2.5625; // 2 9/16 inches target print size
     const INNER_SQUARE_SIZE_PX = INNER_SQUARE_SIZE_INCHES * 96;
@@ -815,7 +837,7 @@ export default {
 
     // Auto zoom to fill square - zooms until image touches all four blue sides (no whitespace)
     const autoZoom = () => {
-      if (!selectedPhotoKey.value) {
+      if (!selectedPhotoKey.value || isSelectedPhotoLocked.value) {
         return;
       }
 
@@ -911,6 +933,32 @@ export default {
 
     const findPhotoByKey = (key) =>
       photos.value.find((p) => getPhotoKey(p) === key);
+
+    const isPhotoUserEdited = (photo) =>
+      !!(
+        photo?.editMeta?.isEdited ||
+        photo?.edit?.isEdited ||
+        photo?.isEdited
+      );
+
+    const isPhotoLocked = (photo) => {
+      if (!photo || !isPhotoUserEdited(photo)) return false;
+      const key = getPhotoKey(photo);
+      return photoUnlocked.value[key] !== true;
+    };
+
+    const isSelectedPhotoLocked = computed(() => {
+      if (!selectedPhotoKey.value) return false;
+      return isPhotoLocked(findPhotoByKey(selectedPhotoKey.value));
+    });
+
+    const setSelectedPhotoUnlocked = (unlocked) => {
+      if (!selectedPhotoKey.value) return;
+      photoUnlocked.value = {
+        ...photoUnlocked.value,
+        [selectedPhotoKey.value]: !!unlocked,
+      };
+    };
 
     const selectedPhotoLabel = computed(() => {
       if (!selectedPhotoKey.value) {
@@ -1043,6 +1091,12 @@ export default {
 
     // Start dragging
     const startDrag = (event, photo) => {
+      // Always allow click-select; block pan when the photo is locked
+      if (isPhotoLocked(photo)) {
+        selectPhoto(photo);
+        return;
+      }
+
       // Handle mouse events - only left button
       if (event.type === 'mousedown' && event.button !== 0) {
         return;
@@ -1137,7 +1191,7 @@ export default {
     };
 
     const adjustScale = (delta) => {
-      if (!selectedPhotoKey.value) {
+      if (!selectedPhotoKey.value || isSelectedPhotoLocked.value) {
         return;
       }
       const transform = { ...getTransformByKey(selectedPhotoKey.value) };
@@ -1153,7 +1207,11 @@ export default {
     };
 
     const adjustPosition = (axis, delta) => {
-      if (!selectedPhotoKey.value || (axis !== 'x' && axis !== 'y')) {
+      if (
+        !selectedPhotoKey.value ||
+        isSelectedPhotoLocked.value ||
+        (axis !== 'x' && axis !== 'y')
+      ) {
         return;
       }
       const transform = { ...getTransformByKey(selectedPhotoKey.value) };
@@ -1167,7 +1225,7 @@ export default {
     };
 
     const resetSelectedTransform = () => {
-      if (!selectedPhotoKey.value) {
+      if (!selectedPhotoKey.value || isSelectedPhotoLocked.value) {
         return;
       }
       updateTransformByKey(selectedPhotoKey.value, { scale: 1, x: 0, y: 0 });
@@ -1191,6 +1249,9 @@ export default {
     const handleWheel = (event, photo) => {
       event.preventDefault();
       selectPhoto(photo);
+      if (isPhotoLocked(photo)) {
+        return;
+      }
       const delta = event.deltaY > 0 ? -0.1 : 0.1;
       const transform = getTransform(photo);
       const newScale = Math.max(0.5, Math.min(3, transform.scale + delta));
@@ -1356,20 +1417,6 @@ export default {
       return false;
     };
 
-    const rectMagnetLabel = (photo) => {
-      const date = new Date().toISOString().slice(0, 10);
-      const base = orderNumber.value || photo?.name || 'Order';
-      return `${base} ${date}`;
-    };
-
-    const rectMagnetId = (photo, pageIndex, gridIndex) => {
-      const raw = String(photo?.id || photo?.name || getPhotoKey(photo) || '');
-      const digits = raw.replace(/\D/g, '');
-      if (digits.length >= 6) return digits.slice(-6);
-      const seed = `${pageIndex}${gridIndex}${raw}`.split('').reduce((n, ch) => n + ch.charCodeAt(0), 0);
-      return String(100000 + (seed % 900000));
-    };
-
     const getRectImageStyle = (photo) => {
       const transform = getTransform(photo);
       const colorSettings = getColorSettingsByKey(getPhotoKey(photo));
@@ -1444,8 +1491,11 @@ export default {
       getImageStyle,
       getRectImageStyle,
       needsSheetRotate,
-      rectMagnetLabel,
-      rectMagnetId,
+      findPhotoByKey,
+      isPhotoUserEdited,
+      isPhotoLocked,
+      isSelectedPhotoLocked,
+      setSelectedPhotoUnlocked,
       startDrag,
       handleDrag,
       endDrag,
@@ -1655,20 +1705,32 @@ export default {
     height: var(--rect-outer-h) !important;
   }
 
+  .print-rect-container .outer-frame.primary.rect-outer-frame {
+    left: 0 !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    margin: 0 !important;
+  }
+
   .print-rect-container .outer-frame.secondary.rect-outer-frame {
-    width: calc(var(--rect-outer-w) + 7.6px) !important;
-    height: calc(var(--rect-outer-h) + 7.6px) !important;
-    left: -3.5px !important;
-    top: -2px !important;
+    /* Equal inset on all sides so grey border isn’t farther on the bottom */
+    width: calc(var(--rect-outer-w) + 8px) !important;
+    height: calc(var(--rect-outer-h) + 8px) !important;
+    left: -4px !important;
+    top: -4px !important;
+    right: auto !important;
+    bottom: auto !important;
+    margin: 0 !important;
   }
 
   .print-rect-container .rect-border-text.border-text-top {
-    top: calc(var(--rect-border) / 3.8) !important;
+    top: calc(var(--rect-border) / 3.5) !important;
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
   }
 
   .print-rect-container .rect-border-text.border-text-bottom {
-    bottom: calc(var(--rect-border) / 4) !important;
+    bottom: calc(var(--rect-border) / 3.5) !important;
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
   }
 
@@ -1680,21 +1742,6 @@ export default {
   .print-rect-container .rect-border-text.border-text-right {
     right: calc(var(--rect-border) / 2.7) !important;
     width: calc(var(--rect-outer-h) - var(--triangle-size) * 2) !important;
-  }
-
-  .rect-magnet-label {
-    position: absolute !important;
-    left: 0 !important;
-    right: 0 !important;
-    top: -0.22in !important;
-    font-size: 8pt !important;
-    font-weight: 600 !important;
-    text-align: left !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    z-index: 6 !important;
-    pointer-events: none !important;
   }
 
   .print-rect {
@@ -1719,18 +1766,24 @@ export default {
     outline: 2px solid #1976d2 !important;
   }
 
-  .rect-magnet-id {
+  .photo-lock-badge {
     position: absolute !important;
-    top: 2px !important;
-    left: 0 !important;
-    right: 0 !important;
-    z-index: 3 !important;
-    text-align: center !important;
-    font-size: 7pt !important;
-    font-weight: 600 !important;
-    color: #111 !important;
+    top: 4px !important;
+    right: 4px !important;
+    z-index: 8 !important;
+    width: 22px !important;
+    height: 22px !important;
+    border-radius: 50% !important;
+    background: rgba(33, 33, 33, 0.72) !important;
+    color: #fff !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
     pointer-events: none !important;
-    transform: rotate(180deg) !important;
+  }
+
+  .image-wrapper--locked {
+    cursor: default !important;
   }
 
   .rect-sheet-rotate {
@@ -2542,18 +2595,19 @@ export default {
   }
 
   .print-rect-container .outer-frame.primary.rect-outer-frame {
-    left: -0.5px;
+    left: 0;
     top: 0;
-    right: auto;
+    right: 0;
     bottom: 0;
     margin: 0;
   }
 
   .print-rect-container .outer-frame.secondary.rect-outer-frame {
-    width: calc(var(--rect-outer-w) + 7.6px);
-    height: calc(var(--rect-outer-h) + 7.6px);
-    left: -3.5px;
-    top: -2px;
+    /* Equal inset on all sides so grey border isn’t farther on the bottom */
+    width: calc(var(--rect-outer-w) + 8px);
+    height: calc(var(--rect-outer-h) + 8px);
+    left: -4px;
+    top: -4px;
     right: auto;
     bottom: auto;
     margin: 0;
@@ -2562,7 +2616,7 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-top {
-    top: calc(var(--rect-border) / 3.8);
+    top: calc(var(--rect-border) / 3.5);
     left: 50%;
     transform: translate(-50%);
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
@@ -2570,7 +2624,7 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-bottom {
-    bottom: calc(var(--rect-border) / 4);
+    bottom: calc(var(--rect-border) / 3.5);
     left: 50%;
     transform: translate(-50%);
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
@@ -2595,23 +2649,6 @@ export default {
     text-align: right;
   }
 
-  .rect-magnet-label {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: -0.22in;
-    font-size: 8pt;
-    font-weight: 600;
-    line-height: 1.2;
-    text-align: left;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: #222;
-    z-index: 6;
-    pointer-events: none;
-  }
-
   .print-rect {
     width: var(--rect-inner-w);
     height: var(--rect-inner-h);
@@ -2634,19 +2671,24 @@ export default {
     outline: 2px solid #1976d2;
   }
 
-  .rect-magnet-id {
+  .photo-lock-badge {
     position: absolute;
-    top: 2px;
-    left: 0;
-    right: 0;
-    z-index: 3;
-    text-align: center;
-    font-size: 7pt;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: #111;
+    top: 4px;
+    right: 4px;
+    z-index: 8;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgba(33, 33, 33, 0.72);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     pointer-events: none;
-    transform: rotate(180deg);
+  }
+
+  .image-wrapper--locked {
+    cursor: default;
   }
 
   .rect-sheet-rotate {
