@@ -264,26 +264,31 @@
                     :class="{
                       'selected-photo': isPhotoSelected(photo),
                       'test-environment': isTestEnvironment,
-                      'print-rect--rotate-portrait': needsSheetRotate(photo),
                     }"
                   >
                     <div class="rect-magnet-id">{{ rectMagnetId(photo, pageIndex, gridIndex) }}</div>
+                    <!-- Sheet rotate is on its own layer so pan/zoom style can't clobber it -->
                     <div
-                      class="image-wrapper"
-                      :style="getRectImageStyle(photo)"
-                      @mousedown="startDrag($event, photo)"
-                      @touchstart="startDrag($event, photo)"
-                      @wheel.prevent="handleWheel($event, photo)"
-                      @click.stop="selectPhoto(photo)"
+                      class="rect-sheet-rotate"
+                      :class="{ 'rect-sheet-rotate--on': needsSheetRotate(photo) }"
                     >
-                      <img
-                        :src="getImageSource(photo)"
-                        :alt="photo.name || `Photo ${gridIndex + 1}`"
-                        class="print-image"
-                        draggable="false"
-                        @load="handleImageLoad($event, photo)"
-                        @error="handleImageError($event, photo)"
-                      />
+                      <div
+                        class="image-wrapper"
+                        :style="getRectImageStyle(photo)"
+                        @mousedown="startDrag($event, photo)"
+                        @touchstart="startDrag($event, photo)"
+                        @wheel.prevent="handleWheel($event, photo)"
+                        @click.stop="selectPhoto(photo)"
+                      >
+                        <img
+                          :src="getImageSource(photo)"
+                          :alt="photo.name || `Photo ${gridIndex + 1}`"
+                          class="print-image"
+                          draggable="false"
+                          @load="handleImageLoad($event, photo)"
+                          @error="handleImageError($event, photo)"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -796,7 +801,8 @@ export default {
           };
           photoAutoScaleMode.value[key] = false;
         } else {
-          // 2×3 rect sheet uses object-fit: cover in the cell — start at identity.
+          // 2×3: baked editor output already matches the magnet crop — show at
+          // identity so object-fit:contain fills the blue box as edited.
           photoTransforms.value[key] = {
             scale: 1,
             x: 0,
@@ -1327,11 +1333,27 @@ export default {
       return pagesArray;
     });
 
-    // Portrait-edited 2×3 magnets are rotated onto the landscape print sheet
-    // (matches the vendor reference where content appears sideways until cut/turned).
+    // Portrait-edited 2×3 magnets (baked 2×3) are rotated onto the landscape
+    // print cell. Landscape-edited (baked 3×2) already match the cell — no rotate.
+    // When orientation meta is missing, infer from the image's natural aspect.
     const needsSheetRotate = (photo) => {
       if (resolvePhotoSizeKey(photo) !== 'rect2x3') return false;
-      return resolvePhotoFrameOrientation(photo) === 'portrait';
+
+      const explicit =
+        photo?.frameOrientation ||
+        photo?.editMeta?.frameOrientation ||
+        photo?.edit?.frameOrientation;
+      if (explicit === 'landscape') return false;
+      if (explicit === 'portrait') return true;
+
+      const dims = photoDimensions.value[getPhotoKey(photo)];
+      if (dims?.width > 0 && dims?.height > 0) {
+        // Portrait bake (taller than wide) needs the -90° sheet turn.
+        return dims.height > dims.width;
+      }
+
+      // Default without dims: don't rotate — avoids shrinking landscape uploads.
+      return false;
     };
 
     const rectMagnetLabel = (photo) => {
@@ -1351,7 +1373,7 @@ export default {
     const getRectImageStyle = (photo) => {
       const transform = getTransform(photo);
       const colorSettings = getColorSettingsByKey(getPhotoKey(photo));
-      // Portrait content is CSS-rotated by the frame wrapper; keep pan/zoom relative to the cell.
+      // Pan/zoom only — sheet rotation lives on .rect-sheet-rotate so these don't fight.
       return {
         transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
         transformOrigin: 'center center',
@@ -1711,7 +1733,22 @@ export default {
     transform: rotate(180deg) !important;
   }
 
-  .print-rect .image-wrapper {
+  .rect-sheet-rotate {
+    position: absolute !important;
+    inset: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .rect-sheet-rotate--on {
+    inset: auto !important;
+    width: var(--rect-inner-h) !important;
+    height: var(--rect-inner-w) !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) rotate(-90deg) !important;
+  }
+
+  .rect-sheet-rotate .image-wrapper {
     position: absolute !important;
     inset: 0 !important;
   }
@@ -1719,16 +1756,8 @@ export default {
   .print-rect .print-image {
     width: 100% !important;
     height: 100% !important;
-    object-fit: cover !important;
-  }
-
-  .print-rect--rotate-portrait .image-wrapper {
-    inset: auto !important;
-    width: var(--rect-inner-h) !important;
-    height: var(--rect-inner-w) !important;
-    top: 50% !important;
-    left: 50% !important;
-    transform: translate(-50%, -50%) rotate(-90deg) !important;
+    /* Baked editor crop already matches magnet aspect — contain fills the blue box */
+    object-fit: contain !important;
   }
 
   .print-square-container {
@@ -2620,7 +2649,22 @@ export default {
     transform: rotate(180deg);
   }
 
-  .print-rect .image-wrapper {
+  .rect-sheet-rotate {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .rect-sheet-rotate--on {
+    inset: auto;
+    width: var(--rect-inner-h);
+    height: var(--rect-inner-w);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-90deg);
+  }
+
+  .rect-sheet-rotate .image-wrapper {
     position: absolute;
     inset: 0;
     display: flex;
@@ -2632,24 +2676,10 @@ export default {
   .print-rect .print-image {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    /* Baked editor crop already matches magnet aspect — contain fills the blue box */
+    object-fit: contain;
     pointer-events: none;
     user-select: none;
-  }
-
-  .print-rect--rotate-portrait .image-wrapper {
-    inset: auto;
-    width: var(--rect-inner-h);
-    height: var(--rect-inner-w);
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%) rotate(-90deg);
-  }
-
-  .print-rect--rotate-portrait .print-image {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
 }
 </style>
