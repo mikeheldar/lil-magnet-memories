@@ -493,7 +493,6 @@ import { getPrintTemplateFrames } from '../services/frameCatalogService.js';
 import {
   getMagnetSize,
   resolvePhotoSizeKey,
-  resolvePhotoFrameOrientation,
 } from '../config/magnetSizes.js';
 
 export default {
