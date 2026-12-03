@@ -266,8 +266,6 @@
 
                   <div class="border-text border-text-top rect-border-text">Li'l Magnet Memories</div>
                   <div class="border-text border-text-bottom rect-border-text">Li'l Magnet Memories</div>
-                  <div class="border-text border-text-left rect-border-text">lilmagnetmemories.com</div>
-                  <div class="border-text border-text-right rect-border-text">lilmagnetmemories.com</div>
 
                   <!-- Inner 3×2 photo rectangle (blue when selected / test) -->
                   <div
@@ -2055,7 +2053,13 @@ export default {
     z-index: 2 !important;
   }
 
-  .selected-photo {
+  /* Selection / test highlight is screen-only — print the cut line */
+  .selected-photo,
+  .print-rect.selected-photo,
+  .print-square.selected-photo,
+  .print-rect.test-environment,
+  .print-square.test-environment {
+    outline: none !important;
     border: 1px solid #333 !important;
   }
 }
