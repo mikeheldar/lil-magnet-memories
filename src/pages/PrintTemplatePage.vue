@@ -1763,20 +1763,9 @@ export default {
     outline: 2px solid #1976d2 !important;
   }
 
-  .photo-lock-badge {
-    position: absolute !important;
-    top: 4px !important;
-    right: 4px !important;
-    z-index: 8 !important;
-    width: 22px !important;
-    height: 22px !important;
-    border-radius: 50% !important;
-    background: rgba(33, 33, 33, 0.72) !important;
-    color: #fff !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    pointer-events: none !important;
+  .photo-lock-badge,
+  .photo-lock-badge.no-print {
+    display: none !important;
   }
 
   .image-wrapper--locked {
