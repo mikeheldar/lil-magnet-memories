@@ -1454,6 +1454,8 @@ async function sendLilMagnetOrderEmail(params: {
         return 'PayPal';
       case 'pay_at_event':
         return 'Pay at Event';
+      case 'free':
+        return 'No payment required ($0 promo)';
       default:
         return type ? type.replace(/_/g, ' ') : 'Payment';
     }
@@ -1468,7 +1470,10 @@ async function sendLilMagnetOrderEmail(params: {
   };
 
   const isPayAtEvent = paymentOption?.type === 'pay_at_event';
-  const finalTotalAmount = totalAmount > 0 ? totalAmount : subtotal + shipping + tax;
+  // $0 promo orders (paymentOption.type === 'free') legitimately total 0 —
+  // don't fall back to recomputing subtotal + shipping + tax (which showed full price).
+  const isFreeOrder = paymentOption?.type === 'free';
+  const finalTotalAmount = isFreeOrder ? 0 : (totalAmount > 0 ? totalAmount : subtotal + shipping + tax);
 
   // Format photo details
   const photoDetails = photos
