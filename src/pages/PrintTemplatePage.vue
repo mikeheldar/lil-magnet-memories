@@ -1670,6 +1670,8 @@ export default {
     --rect-inner-w: calc(3in + 4mm) !important;
     --rect-inner-h: calc(2in + 4mm) !important;
     --rect-border: calc(0.35in - 2mm) !important;
+    /* Hypotenuse midpoint of the corner triangle sits on the photo corner. */
+    --triangle-size: var(--rect-border) !important;
     --rect-outer-w: calc(var(--rect-inner-w) + 2 * var(--rect-border)) !important;
     --rect-outer-h: calc(var(--rect-inner-h) + 2 * var(--rect-border)) !important;
     --rect-gap: 0.2in !important;
@@ -2549,6 +2551,8 @@ export default {
     --rect-inner-w: calc(3in + 4mm);
     --rect-inner-h: calc(2in + 4mm);
     --rect-border: calc(0.35in - 2mm);
+    /* Hypotenuse midpoint of the corner triangle sits on the photo corner. */
+    --triangle-size: var(--rect-border);
     --rect-outer-w: calc(var(--rect-inner-w) + 2 * var(--rect-border));
     --rect-outer-h: calc(var(--rect-inner-h) + 2 * var(--rect-border));
     --rect-gap: 0.2in;
