@@ -43,15 +43,16 @@ export const MAGNET_SIZES = {
     printWidthIn: 2.0625,
     printHeightIn: 3.0625,
     // Letter sheet: 2 cols × 3 rows of landscape units, each with the same outer-frame +
-    // corner treatment as squares. Inner photo 3"×2"; ~0.35" branded border ring.
+    // corner treatment as squares. Inner photo is 3"×2" plus 2mm on every edge
+    // (4mm wider and taller) so the wrap has less white; outer cut frame stays 3.7"×2.7".
     print: null,
     sheet: {
       cols: 2,
       rows: 3,
       cellOrientation: 'landscape',
-      cellWidthIn: 3.0,
-      cellHeightIn: 2.0,
-      borderIn: 0.35,
+      cellWidthIn: 3 + 4 / 25.4,
+      cellHeightIn: 2 + 4 / 25.4,
+      borderIn: 0.35 - 2 / 25.4,
       outerWidthIn: 3.7,
       outerHeightIn: 2.7,
       gapXIn: 0.2,

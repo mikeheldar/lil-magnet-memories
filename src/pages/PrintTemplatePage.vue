@@ -1665,10 +1665,11 @@ export default {
   }
 
   .print-page--rect2x3 {
-    /* Inner photo = 3"×2" landscape; border ring ≈ square's 0.35" */
-    --rect-inner-w: 3in !important;
-    --rect-inner-h: 2in !important;
-    --rect-border: 0.35in !important;
+    /* Inner photo = 3"×2" plus 2mm bleed on every edge (4mm wider and taller).
+       Border shrinks by that 2mm so the outer cut frame stays put. */
+    --rect-inner-w: calc(3in + 4mm) !important;
+    --rect-inner-h: calc(2in + 4mm) !important;
+    --rect-border: calc(0.35in - 2mm) !important;
     --rect-outer-w: calc(var(--rect-inner-w) + 2 * var(--rect-border)) !important;
     --rect-outer-h: calc(var(--rect-inner-h) + 2 * var(--rect-border)) !important;
     --rect-gap: 0.2in !important;
@@ -2543,9 +2544,11 @@ export default {
 
   /* ——— 2×3 rectangle print sheet (per-magnet outer + corners like squares) ——— */
   .print-page--rect2x3 {
-    --rect-inner-w: 3in;
-    --rect-inner-h: 2in;
-    --rect-border: 0.35in;
+    /* Inner photo = 3"×2" plus 2mm bleed on every edge (4mm wider and taller).
+       Border shrinks by that 2mm so the outer cut frame stays put. */
+    --rect-inner-w: calc(3in + 4mm);
+    --rect-inner-h: calc(2in + 4mm);
+    --rect-border: calc(0.35in - 2mm);
     --rect-outer-w: calc(var(--rect-inner-w) + 2 * var(--rect-border));
     --rect-outer-h: calc(var(--rect-inner-h) + 2 * var(--rect-border));
     --rect-gap: 0.2in;
