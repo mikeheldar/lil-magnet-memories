@@ -10,17 +10,26 @@ function loadImage(src) {
   });
 }
 
-function getContainedDisplaySize(imgWidth, imgHeight, containerSize) {
-  const aspectRatio = imgWidth / imgHeight;
-  if (aspectRatio > 1) {
-    return {
-      width: containerSize,
-      height: containerSize / aspectRatio,
-    };
+/** Normalize a viewport/size arg that may be a number (square) or { width, height }. */
+function normalizeSize(size, fallback = 320) {
+  if (size && typeof size === 'object') {
+    const width = Number(size.width) || fallback;
+    const height = Number(size.height) || width;
+    return { width, height };
   }
+  const n = Number(size) || fallback;
+  return { width: n, height: n };
+}
+
+/**
+ * Size of an image scaled to fit (contain) inside a container box.
+ * `containerHeight` defaults to `containerWidth` so square callers are unchanged.
+ */
+function getContainedDisplaySize(imgWidth, imgHeight, containerWidth, containerHeight = containerWidth) {
+  const scale = Math.min(containerWidth / imgWidth, containerHeight / imgHeight);
   return {
-    width: containerSize * aspectRatio,
-    height: containerSize,
+    width: imgWidth * scale,
+    height: imgHeight * scale,
   };
 }
 
@@ -29,22 +38,46 @@ export function getInitialTransformForImage() {
     scale: 1,
     x: 0,
     y: 0,
+    rotation: 0,
   };
 }
 
-/** Match Print Template autoZoom: scale until image touches all four inner edges. */
-export function getFillSquareTransform(naturalWidth, naturalHeight, viewportSize) {
-  const containerSize = viewportSize;
+/** Normalize a rotation value to one of 0 / 90 / 180 / 270 degrees. */
+export function normalizeRotation(deg) {
+  const r = ((Math.round((Number(deg) || 0) / 90) * 90) % 360 + 360) % 360;
+  return r;
+}
+
+/**
+ * Match the editor/CSS preview model: the photo is object-fit:contained into the
+ * viewport, THEN rotated, THEN scaled about center. Cover scale must use the
+ * unrotated contained size and account for 90°/270° swapping the on-screen
+ * footprint — swapping natural W/H first (old approach) under-scales to ~1 and
+ * leaves a white border.
+ *
+ * `viewportSize` may be a number (square) or { width, height }.
+ * `rotationDeg` is optional (0/90/180/270).
+ */
+export function getFillSquareTransform(
+  naturalWidth,
+  naturalHeight,
+  viewportSize,
+  rotationDeg = 0
+) {
+  const { width: vpWidth, height: vpHeight } = normalizeSize(viewportSize);
   const { width: displayedWidth, height: displayedHeight } = getContainedDisplaySize(
     naturalWidth,
     naturalHeight,
-    containerSize
+    vpWidth,
+    vpHeight
   );
-  const scaleX = containerSize / displayedWidth;
-  const scaleY = containerSize / displayedHeight;
+  const rot = normalizeRotation(rotationDeg);
+  // After a 90°/270° rotate, the contained box's screen axes swap.
+  const coverW = rot === 90 || rot === 270 ? displayedHeight : displayedWidth;
+  const coverH = rot === 90 || rot === 270 ? displayedWidth : displayedHeight;
 
   return {
-    scale: Math.max(scaleX, scaleY),
+    scale: Math.max(vpWidth / coverW, vpHeight / coverH),
     x: 0,
     y: 0,
   };
@@ -63,41 +96,55 @@ export async function bakeSquarePhoto({
   viewportSize,
   frameUrl = null,
   outputSize = OUTPUT_SIZE,
+  outputWidth,
+  outputHeight,
   mimeType = 'image/jpeg',
   quality = 0.92,
 }) {
   const img = await loadImage(source);
+  const outW = outputWidth ?? outputSize;
+  const outH = outputHeight ?? outputSize;
+  const vp = normalizeSize(viewportSize);
+
   const canvas = document.createElement('canvas');
-  canvas.width = outputSize;
-  canvas.height = outputSize;
+  canvas.width = outW;
+  canvas.height = outH;
   const ctx = canvas.getContext('2d');
 
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, outputSize, outputSize);
+  ctx.fillRect(0, 0, outW, outH);
 
-  const containerSize = viewportSize;
   const { width: displayedWidth, height: displayedHeight } = getContainedDisplaySize(
     img.naturalWidth,
     img.naturalHeight,
-    containerSize
+    vp.width,
+    vp.height
   );
 
-  const scaleFactor = outputSize / containerSize;
+  // Viewport aspect matches output aspect (both derive from the magnet size), so a
+  // single scale factor maps viewport px → output px on both axes.
+  const scaleFactor = outW / vp.width;
   const userScale = transform?.scale ?? 1;
   const drawX = (transform?.x ?? 0) * scaleFactor;
   const drawY = (transform?.y ?? 0) * scaleFactor;
   const drawW = displayedWidth * userScale * scaleFactor;
   const drawH = displayedHeight * userScale * scaleFactor;
+  const rotation = normalizeRotation(transform?.rotation);
 
   ctx.save();
-  ctx.translate(outputSize / 2 + drawX, outputSize / 2 + drawY);
+  // Order matches the CSS preview transform: translate → rotate → scale (the scale is
+  // baked into drawW/drawH), all about the image center.
+  ctx.translate(outW / 2 + drawX, outH / 2 + drawY);
+  if (rotation) {
+    ctx.rotate((rotation * Math.PI) / 180);
+  }
   ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
   ctx.restore();
 
   if (frameUrl) {
     try {
       const frameImg = await loadImage(frameUrl);
-      ctx.drawImage(frameImg, 0, 0, outputSize, outputSize);
+      ctx.drawImage(frameImg, 0, 0, outW, outH);
     } catch (error) {
       console.warn('Failed to draw frame overlay:', error);
     }

@@ -47,10 +47,13 @@
                             :key="photoIndex"
                             class="col-auto"
                           >
-                            <div style="position: relative; height: 60px; width: 60px;">
+                            <div
+                              style="position: relative;"
+                              :style="cartThumbBoxStyle(photo)"
+                            >
                               <q-img
                                 :src="getImageSource(photo)"
-                                style="height: 60px; width: 60px"
+                                :style="cartThumbImgStyle(photo)"
                                 class="rounded-borders"
                                 @error="handleImageError($event, photo)"
                               >
@@ -223,6 +226,11 @@ import { auth } from '../firebase/config.js';
 import { firebaseService } from '../services/firebaseService.js';
 import { trackViewCart } from '../utils/analytics.js';
 import RecommendedProducts from '../components/RecommendedProducts.vue';
+import {
+  getMagnetAspectRatio,
+  resolvePhotoSizeKey,
+  resolvePhotoFrameOrientation,
+} from '../config/magnetSizes.js';
 
 export default {
   name: 'CartPage',
@@ -301,6 +309,20 @@ export default {
       return '';
     };
 
+    const cartThumbBoxStyle = (photo) => {
+      const key = resolvePhotoSizeKey(photo);
+      const orientation = resolvePhotoFrameOrientation(photo);
+      const ratio = getMagnetAspectRatio(key, orientation) || 1;
+      const height = 60;
+      const width = Math.round(height * ratio);
+      return { width: `${width}px`, height: `${height}px` };
+    };
+
+    const cartThumbImgStyle = (photo) => {
+      const box = cartThumbBoxStyle(photo);
+      return { ...box, objectFit: 'cover' };
+    };
+
     const handleImageError = (event, photo) => {
       const failedSrc = event.target.src;
       const photoName = photo.name || 'Unknown';
@@ -345,6 +367,8 @@ export default {
       loading,
       handleImageError,
       getImageSource,
+      cartThumbBoxStyle,
+      cartThumbImgStyle,
     };
   },
 };

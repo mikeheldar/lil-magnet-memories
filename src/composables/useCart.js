@@ -446,6 +446,9 @@ export function useCart() {
       isCustomUpload: true,
       productId: `custom-upload-${Date.now()}`, // Unique ID for custom uploads
       productName: uploadData.productName || 'Custom Photo Magnets',
+      // Physical magnet size (square vs 2×3) — kept on the item so print/orders
+      // still resolve correctly if a photo is missing sizeKey.
+      sizeKey: uploadData.sizeKey || null,
       photos: sanitize(uploadData.photos || []),
       photoQuantities: sanitize(uploadData.quantities || []),
       specialInstructions: uploadData.specialInstructions || '',
@@ -455,6 +458,9 @@ export function useCart() {
       pricing: sanitize(uploadData.pricing || {}),
       marketEventContext: uploadData.marketEventContext || false, // Remember if from market event
     };
+    if (!cartItem.sizeKey) {
+      delete cartItem.sizeKey;
+    }
     
     // Include formData if provided (customer info from upload form)
     if (uploadData.formData) {

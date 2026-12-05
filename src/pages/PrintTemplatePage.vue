@@ -52,6 +52,19 @@
                 <span class="label">Selected:</span>
                 <span class="value" :title="selectedPhotoLabel">{{ selectedPhotoLabel }}</span>
               </div>
+              <div
+                v-if="selectedPhotoKey && isPhotoUserEdited(findPhotoByKey(selectedPhotoKey))"
+                class="controls-row q-mb-sm"
+              >
+                <q-toggle
+                  :model-value="!isSelectedPhotoLocked"
+                  color="primary"
+                  dense
+                  :icon="isSelectedPhotoLocked ? 'lock' : 'lock_open'"
+                  :label="isSelectedPhotoLocked ? 'Locked (user edit)' : 'Unlocked for adjust'"
+                  @update:model-value="setSelectedPhotoUnlocked"
+                />
+              </div>
               <div class="controls-group">
             <div class="controls-row">
               <q-btn
@@ -60,7 +73,7 @@
                 icon="zoom_in"
                 color="primary"
                 @click="adjustScale(zoomStep)"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
               <q-btn
                 dense
@@ -68,7 +81,7 @@
                 icon="zoom_out"
                 color="primary"
                 @click="adjustScale(-zoomStep)"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
             </div>
             <div class="controls-row move-controls">
@@ -78,7 +91,7 @@
                 icon="keyboard_arrow_up"
                 color="primary"
                 @click="adjustPosition('y', moveStep * -1)"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
               <div class="controls-row-horizontal">
                 <q-btn
@@ -87,7 +100,7 @@
                   icon="keyboard_arrow_left"
                   color="primary"
                   @click="adjustPosition('x', moveStep * -1)"
-                  :disable="!selectedPhotoKey"
+                  :disable="!selectedPhotoKey || isSelectedPhotoLocked"
                 />
                 <q-btn
                   dense
@@ -95,7 +108,7 @@
                   icon="keyboard_arrow_right"
                   color="primary"
                   @click="adjustPosition('x', moveStep)"
-                  :disable="!selectedPhotoKey"
+                  :disable="!selectedPhotoKey || isSelectedPhotoLocked"
                 />
               </div>
               <q-btn
@@ -104,7 +117,7 @@
                 icon="keyboard_arrow_down"
                 color="primary"
                 @click="adjustPosition('y', moveStep)"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
             </div>
             <div class="controls-row">
@@ -114,7 +127,7 @@
                 icon="restart_alt"
                 label="Reset Selected"
                 @click="resetSelectedTransform"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
             </div>
             <div class="controls-row q-mt-sm">
@@ -124,7 +137,7 @@
                 icon="zoom_in"
                 label="Auto Zoom"
                 @click="autoZoom"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
             </div>
               </div>
@@ -223,10 +236,81 @@
             :key="pageIndex"
             class="print-page-wrapper"
           >
-            <div class="print-page">
-              <div class="print-grid">
+            <div
+              class="print-page"
+              :class="{ 'print-page--rect2x3': page.layout === 'rect2x3' }"
+            >
+              <!-- 2×3 rectangle sheet: same unit as squares (outer frame + corners + inner photo) -->
+              <div v-if="page.layout === 'rect2x3'" class="print-grid print-grid--rect2x3">
                 <div
-                  v-for="(photo, gridIndex) in page"
+                  v-for="(photo, gridIndex) in page.photos"
+                  :key="`rect-${pageIndex}-${gridIndex}-${getPhotoKey(photo)}`"
+                  class="print-rect-container"
+                >
+                  <!-- Outer cutting rectangle (mirrors square outer-frame) -->
+                  <svg class="outer-frame primary rect-outer-frame" viewBox="0 0 150 100" preserveAspectRatio="none">
+                    <rect x="0.5" y="0.5" width="149" height="99" rx="0.5" ry="0.5" />
+                  </svg>
+                  <svg class="outer-frame secondary rect-outer-frame" viewBox="0 0 150 100" preserveAspectRatio="none">
+                    <rect x="0.5" y="0.5" width="149" height="99" rx="0.5" ry="0.5" />
+                  </svg>
+
+                  <div class="corner-triangle corner-triangle-outer corner-triangle-top-left" aria-hidden="true" />
+                  <div class="corner-triangle corner-triangle-inner corner-triangle-inner-top-left" aria-hidden="true" />
+                  <div class="corner-triangle corner-triangle-outer corner-triangle-top-right" aria-hidden="true" />
+                  <div class="corner-triangle corner-triangle-inner corner-triangle-inner-top-right" aria-hidden="true" />
+                  <div class="corner-triangle corner-triangle-outer corner-triangle-bottom-left" aria-hidden="true" />
+                  <div class="corner-triangle corner-triangle-inner corner-triangle-inner-bottom-left" aria-hidden="true" />
+                  <div class="corner-triangle corner-triangle-outer corner-triangle-bottom-right" aria-hidden="true" />
+                  <div class="corner-triangle corner-triangle-inner corner-triangle-inner-bottom-right" aria-hidden="true" />
+
+                  <div class="border-text border-text-top rect-border-text">Li'l Magnet Memories</div>
+                  <div class="border-text border-text-bottom rect-border-text">Li'l Magnet Memories</div>
+
+                  <!-- Inner 3×2 photo rectangle (blue when selected / test) -->
+                  <div
+                    class="print-rect"
+                    :class="{
+                      'selected-photo': isPhotoSelected(photo),
+                      'test-environment': isTestEnvironment,
+                      'photo-locked': isPhotoLocked(photo),
+                    }"
+                  >
+                    <div v-if="isPhotoLocked(photo)" class="photo-lock-badge no-print" aria-hidden="true">
+                      <q-icon name="lock" size="14px" />
+                    </div>
+                    <!-- Sheet rotate is on its own layer so pan/zoom style can't clobber it -->
+                    <div
+                      class="rect-sheet-rotate"
+                      :class="{ 'rect-sheet-rotate--on': needsSheetRotate(photo) }"
+                    >
+                      <div
+                        class="image-wrapper"
+                        :class="{ 'image-wrapper--locked': isPhotoLocked(photo) }"
+                        :style="getRectImageStyle(photo)"
+                        @mousedown="startDrag($event, photo)"
+                        @touchstart="startDrag($event, photo)"
+                        @wheel.prevent="handleWheel($event, photo)"
+                        @click.stop="selectPhoto(photo)"
+                      >
+                        <img
+                          :src="getImageSource(photo)"
+                          :alt="photo.name || `Photo ${gridIndex + 1}`"
+                          class="print-image"
+                          draggable="false"
+                          @load="handleImageLoad($event, photo)"
+                          @error="handleImageError($event, photo)"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Classic 2.5" square branded sheet -->
+              <div v-else class="print-grid">
+                <div
+                  v-for="(photo, gridIndex) in page.photos"
                   :key="`${pageIndex}-${gridIndex}-${getPhotoKey(photo)}`"
                   class="print-square-container"
                 >
@@ -273,9 +357,13 @@
                 class="print-square"
                 :class="{
                   'selected-photo': isPhotoSelected(photo),
-                  'test-environment': isTestEnvironment
+                  'test-environment': isTestEnvironment,
+                  'photo-locked': isPhotoLocked(photo),
                 }"
               >
+                <div v-if="isPhotoLocked(photo)" class="photo-lock-badge no-print" aria-hidden="true">
+                  <q-icon name="lock" size="14px" />
+                </div>
                 <!-- Guide lines for cutting alignment - shown in all environments -->
                 <svg
                   class="guide-lines"
@@ -323,6 +411,7 @@
                 </svg>
                 <div
                   class="image-wrapper"
+                  :class="{ 'image-wrapper--locked': isPhotoLocked(photo) }"
                   :style="getImageStyle(photo)"
                   @mousedown="startDrag($event, photo)"
                   @touchstart="startDrag($event, photo)"
@@ -344,13 +433,13 @@
                   :style="borderFrameOverlayStyle(selectedBorderFrame)"
                 />
               </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </div>
-  </div>
-</div>
 
     <!-- Custom border frame picker dialog -->
     <q-dialog v-model="showBorderFrameDialog" persistent>
@@ -399,6 +488,10 @@ import { useRoute } from 'vue-router';
 import { useMeta } from 'quasar';
 import { config } from '../config/environment.js';
 import { getPrintTemplateFrames } from '../services/frameCatalogService.js';
+import {
+  getMagnetSize,
+  resolvePhotoSizeKey,
+} from '../config/magnetSizes.js';
 
 export default {
   name: 'PrintTemplatePage',
@@ -424,6 +517,8 @@ export default {
     // Transformation tracking: map photo URL to transform state
     const photoTransforms = ref({});
     const selectedPhotoKey = ref(null);
+    // Keys the operator has explicitly unlocked (user-edited photos lock by default)
+    const photoUnlocked = ref({});
 
     const INNER_SQUARE_SIZE_INCHES = 2.5625; // 2 9/16 inches target print size
     const INNER_SQUARE_SIZE_PX = INNER_SQUARE_SIZE_INCHES * 96;
@@ -715,18 +810,18 @@ export default {
 
       // Only set initial scale if transform doesn't exist yet (first load)
       if (!photoTransforms.value[key]) {
-        if (naturalWidth > 0 && naturalHeight > 0) {
-          // Default to normal mode (contain)
+        if (naturalWidth > 0 && naturalHeight > 0 && resolvePhotoSizeKey(photo) !== 'rect2x3') {
+          // Square sheet: default to normal mode (contain inside the inner square)
           const initialScale = calculateNormalScale(naturalWidth, naturalHeight);
           photoTransforms.value[key] = {
             scale: initialScale,
             x: 0,
             y: 0,
           };
-          // Default to normal mode (false = normal/contain)
           photoAutoScaleMode.value[key] = false;
         } else {
-          // Fallback if dimensions not available
+          // 2×3: baked editor output already matches the magnet crop — show at
+          // identity so object-fit:contain fills the blue box as edited.
           photoTransforms.value[key] = {
             scale: 1,
             x: 0,
@@ -739,7 +834,7 @@ export default {
 
     // Auto zoom to fill square - zooms until image touches all four blue sides (no whitespace)
     const autoZoom = () => {
-      if (!selectedPhotoKey.value) {
+      if (!selectedPhotoKey.value || isSelectedPhotoLocked.value) {
         return;
       }
 
@@ -835,6 +930,32 @@ export default {
 
     const findPhotoByKey = (key) =>
       photos.value.find((p) => getPhotoKey(p) === key);
+
+    const isPhotoUserEdited = (photo) =>
+      !!(
+        photo?.editMeta?.isEdited ||
+        photo?.edit?.isEdited ||
+        photo?.isEdited
+      );
+
+    const isPhotoLocked = (photo) => {
+      if (!photo || !isPhotoUserEdited(photo)) return false;
+      const key = getPhotoKey(photo);
+      return photoUnlocked.value[key] !== true;
+    };
+
+    const isSelectedPhotoLocked = computed(() => {
+      if (!selectedPhotoKey.value) return false;
+      return isPhotoLocked(findPhotoByKey(selectedPhotoKey.value));
+    });
+
+    const setSelectedPhotoUnlocked = (unlocked) => {
+      if (!selectedPhotoKey.value) return;
+      photoUnlocked.value = {
+        ...photoUnlocked.value,
+        [selectedPhotoKey.value]: !!unlocked,
+      };
+    };
 
     const selectedPhotoLabel = computed(() => {
       if (!selectedPhotoKey.value) {
@@ -967,6 +1088,12 @@ export default {
 
     // Start dragging
     const startDrag = (event, photo) => {
+      // Always allow click-select; block pan when the photo is locked
+      if (isPhotoLocked(photo)) {
+        selectPhoto(photo);
+        return;
+      }
+
       // Handle mouse events - only left button
       if (event.type === 'mousedown' && event.button !== 0) {
         return;
@@ -1061,7 +1188,7 @@ export default {
     };
 
     const adjustScale = (delta) => {
-      if (!selectedPhotoKey.value) {
+      if (!selectedPhotoKey.value || isSelectedPhotoLocked.value) {
         return;
       }
       const transform = { ...getTransformByKey(selectedPhotoKey.value) };
@@ -1077,7 +1204,11 @@ export default {
     };
 
     const adjustPosition = (axis, delta) => {
-      if (!selectedPhotoKey.value || (axis !== 'x' && axis !== 'y')) {
+      if (
+        !selectedPhotoKey.value ||
+        isSelectedPhotoLocked.value ||
+        (axis !== 'x' && axis !== 'y')
+      ) {
         return;
       }
       const transform = { ...getTransformByKey(selectedPhotoKey.value) };
@@ -1091,7 +1222,7 @@ export default {
     };
 
     const resetSelectedTransform = () => {
-      if (!selectedPhotoKey.value) {
+      if (!selectedPhotoKey.value || isSelectedPhotoLocked.value) {
         return;
       }
       updateTransformByKey(selectedPhotoKey.value, { scale: 1, x: 0, y: 0 });
@@ -1115,6 +1246,9 @@ export default {
     const handleWheel = (event, photo) => {
       event.preventDefault();
       selectPhoto(photo);
+      if (isPhotoLocked(photo)) {
+        return;
+      }
       const delta = event.deltaY > 0 ? -0.1 : 0.1;
       const transform = getTransform(photo);
       const newScale = Math.max(0.5, Math.min(3, transform.scale + delta));
@@ -1233,17 +1367,63 @@ export default {
       }
     };
 
-    // Organize photos into pages (max 6 per sheet); no null padding — only real photos render
+    // Organize photos into pages by size family (max 6 per sheet). Square and 2×3
+    // never share a page — each layout has its own cell geometry.
     const pages = computed(() => {
-      const pagesArray = [];
-      const photosPerPage = 6;
-
-      for (let i = 0; i < photos.value.length; i += photosPerPage) {
-        pagesArray.push(photos.value.slice(i, i + photosPerPage));
+      const groups = { square: [], rect2x3: [] };
+      for (const photo of photos.value) {
+        const key = resolvePhotoSizeKey(photo);
+        if (key === 'rect2x3') groups.rect2x3.push(photo);
+        else groups.square.push(photo);
       }
 
+      const pagesArray = [];
+      for (const layout of ['square', 'rect2x3']) {
+        const list = groups[layout];
+        const perPage = getMagnetSize(layout).sheet?.cols * getMagnetSize(layout).sheet?.rows || 6;
+        for (let i = 0; i < list.length; i += perPage) {
+          pagesArray.push({
+            layout,
+            photos: list.slice(i, i + perPage),
+          });
+        }
+      }
       return pagesArray;
     });
+
+    // Portrait-edited 2×3 magnets (baked 2×3) are rotated onto the landscape
+    // print cell. Landscape-edited (baked 3×2) already match the cell — no rotate.
+    // When orientation meta is missing, infer from the image's natural aspect.
+    const needsSheetRotate = (photo) => {
+      if (resolvePhotoSizeKey(photo) !== 'rect2x3') return false;
+
+      const explicit =
+        photo?.frameOrientation ||
+        photo?.editMeta?.frameOrientation ||
+        photo?.edit?.frameOrientation;
+      if (explicit === 'landscape') return false;
+      if (explicit === 'portrait') return true;
+
+      const dims = photoDimensions.value[getPhotoKey(photo)];
+      if (dims?.width > 0 && dims?.height > 0) {
+        // Portrait bake (taller than wide) needs the -90° sheet turn.
+        return dims.height > dims.width;
+      }
+
+      // Default without dims: don't rotate — avoids shrinking landscape uploads.
+      return false;
+    };
+
+    const getRectImageStyle = (photo) => {
+      const transform = getTransform(photo);
+      const colorSettings = getColorSettingsByKey(getPhotoKey(photo));
+      // Pan/zoom only — sheet rotation lives on .rect-sheet-rotate so these don't fight.
+      return {
+        transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
+        transformOrigin: 'center center',
+        filter: `brightness(${colorSettings.brightness}%) contrast(${colorSettings.contrast}%) saturate(${colorSettings.saturation}%)`,
+      };
+    };
 
     // Computed property for test environment check
     const isTestEnvironment = computed(() => {
@@ -1306,6 +1486,13 @@ export default {
       zoomStep: ZOOM_STEP,
       moveStep: MOVE_STEP,
       getImageStyle,
+      getRectImageStyle,
+      needsSheetRotate,
+      findPhotoByKey,
+      isPhotoUserEdited,
+      isPhotoLocked,
+      isSelectedPhotoLocked,
+      setSelectedPhotoUnlocked,
       startDrag,
       handleDrag,
       endDrag,
@@ -1475,6 +1662,144 @@ export default {
     align-content: start !important;
     width: 100% !important;
     margin: 0 auto !important;
+  }
+
+  .print-page--rect2x3 {
+    /* Inner photo = 3"×2" plus 2mm bleed on every edge (4mm wider and taller).
+       Border shrinks by that 2mm so the outer cut frame stays put. */
+    --rect-inner-w: calc(3in + 4mm) !important;
+    --rect-inner-h: calc(2in + 4mm) !important;
+    --rect-border: calc(0.35in - 2mm) !important;
+    /* Hypotenuse midpoint of the corner triangle sits on the photo corner. */
+    --triangle-size: var(--rect-border) !important;
+    --rect-outer-w: calc(var(--rect-inner-w) + 2 * var(--rect-border)) !important;
+    --rect-outer-h: calc(var(--rect-inner-h) + 2 * var(--rect-border)) !important;
+    --rect-gap: 0.2in !important;
+    padding: 0.25in 0.4in !important;
+    align-items: center !important;
+  }
+
+  .print-grid--rect2x3 {
+    display: grid !important;
+    grid-template-columns: repeat(2, var(--rect-outer-w)) !important;
+    grid-auto-rows: var(--rect-outer-h) !important;
+    gap: var(--rect-gap) !important;
+    justify-content: center !important;
+    align-content: start !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+  }
+
+  .print-rect-container {
+    width: var(--rect-outer-w) !important;
+    height: var(--rect-outer-h) !important;
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    page-break-inside: avoid !important;
+  }
+
+  .print-rect-container .rect-outer-frame {
+    width: var(--rect-outer-w) !important;
+    height: var(--rect-outer-h) !important;
+  }
+
+  .print-rect-container .outer-frame.primary.rect-outer-frame {
+    left: 0 !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-rect-container .outer-frame.secondary.rect-outer-frame {
+    /* Equal inset on all sides so grey border isn’t farther on the bottom */
+    width: calc(var(--rect-outer-w) + 8px) !important;
+    height: calc(var(--rect-outer-h) + 8px) !important;
+    left: -4px !important;
+    top: -4px !important;
+    right: auto !important;
+    bottom: auto !important;
+    margin: 0 !important;
+  }
+
+  .print-rect-container .rect-border-text.border-text-top {
+    top: calc(var(--rect-border) / 3.5) !important;
+    width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
+  }
+
+  .print-rect-container .rect-border-text.border-text-bottom {
+    bottom: calc(var(--rect-border) / 3.5) !important;
+    width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
+  }
+
+  .print-rect-container .rect-border-text.border-text-left {
+    left: calc(var(--rect-border) / 2.7) !important;
+    width: calc(var(--rect-outer-h) - var(--triangle-size) * 2) !important;
+  }
+
+  .print-rect-container .rect-border-text.border-text-right {
+    right: calc(var(--rect-border) / 2.7) !important;
+    width: calc(var(--rect-outer-h) - var(--triangle-size) * 2) !important;
+  }
+
+  .print-rect {
+    width: var(--rect-inner-w) !important;
+    height: var(--rect-inner-h) !important;
+    border: 1px solid #333 !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+    background: white !important;
+    position: relative !important;
+    z-index: 2 !important;
+  }
+
+  .print-rect.test-environment {
+    border: 2px solid #1976d2 !important;
+  }
+
+  .print-rect.selected-photo {
+    outline: 2px solid #1976d2 !important;
+  }
+
+  .photo-lock-badge,
+  .photo-lock-badge.no-print {
+    display: none !important;
+  }
+
+  .image-wrapper--locked {
+    cursor: default !important;
+  }
+
+  .rect-sheet-rotate {
+    position: absolute !important;
+    inset: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .rect-sheet-rotate--on {
+    inset: auto !important;
+    width: var(--rect-inner-h) !important;
+    height: var(--rect-inner-w) !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) rotate(-90deg) !important;
+  }
+
+  .rect-sheet-rotate .image-wrapper {
+    position: absolute !important;
+    inset: 0 !important;
+  }
+
+  .print-rect .print-image {
+    width: 100% !important;
+    height: 100% !important;
+    /* Baked editor crop already matches magnet aspect — contain fills the blue box */
+    object-fit: contain !important;
   }
 
   .print-square-container {
@@ -1720,7 +2045,13 @@ export default {
     z-index: 2 !important;
   }
 
-  .selected-photo {
+  /* Selection / test highlight is screen-only — print the cut line */
+  .selected-photo,
+  .print-rect.selected-photo,
+  .print-square.selected-photo,
+  .print-rect.test-environment,
+  .print-square.test-environment {
+    outline: none !important;
     border: 1px solid #333 !important;
   }
 }
@@ -2211,6 +2542,185 @@ export default {
     object-fit: contain;
     background: #f5f5f5;
     border-radius: 4px;
+  }
+
+  /* ——— 2×3 rectangle print sheet (per-magnet outer + corners like squares) ——— */
+  .print-page--rect2x3 {
+    /* Inner photo = 3"×2" plus 2mm bleed on every edge (4mm wider and taller).
+       Border shrinks by that 2mm so the outer cut frame stays put. */
+    --rect-inner-w: calc(3in + 4mm);
+    --rect-inner-h: calc(2in + 4mm);
+    --rect-border: calc(0.35in - 2mm);
+    /* Hypotenuse midpoint of the corner triangle sits on the photo corner. */
+    --triangle-size: var(--rect-border);
+    --rect-outer-w: calc(var(--rect-inner-w) + 2 * var(--rect-border));
+    --rect-outer-h: calc(var(--rect-inner-h) + 2 * var(--rect-border));
+    --rect-gap: 0.2in;
+    padding: 0.25in 0.4in;
+    align-items: center;
+  }
+
+  .print-grid--rect2x3 {
+    display: grid;
+    grid-template-columns: repeat(2, var(--rect-outer-w));
+    grid-auto-rows: var(--rect-outer-h);
+    gap: var(--rect-gap);
+    justify-content: center;
+    align-content: start;
+    width: 100%;
+    flex: 0 0 auto;
+  }
+
+  .print-rect-container {
+    width: var(--rect-outer-w);
+    height: var(--rect-outer-h);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .print-rect-container .rect-outer-frame {
+    width: var(--rect-outer-w);
+    height: var(--rect-outer-h);
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: auto;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .print-rect-container .outer-frame.primary.rect-outer-frame {
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+  }
+
+  .print-rect-container .outer-frame.secondary.rect-outer-frame {
+    /* Equal inset on all sides so grey border isn’t farther on the bottom */
+    width: calc(var(--rect-outer-w) + 8px);
+    height: calc(var(--rect-outer-h) + 8px);
+    left: -4px;
+    top: -4px;
+    right: auto;
+    bottom: auto;
+    margin: 0;
+    opacity: 0.6;
+    z-index: 0;
+  }
+
+  .print-rect-container .rect-border-text.border-text-top {
+    top: calc(var(--rect-border) / 3.5);
+    left: 50%;
+    transform: translate(-50%);
+    width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
+    text-align: center;
+  }
+
+  .print-rect-container .rect-border-text.border-text-bottom {
+    bottom: calc(var(--rect-border) / 3.5);
+    left: 50%;
+    transform: translate(-50%);
+    width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
+    text-align: center;
+  }
+
+  .print-rect-container .rect-border-text.border-text-left {
+    left: calc(var(--rect-border) / 2.7);
+    top: 30%;
+    transform: translateY(-50%) rotate(90deg);
+    transform-origin: left;
+    width: calc(var(--rect-outer-h) - var(--triangle-size) * 2);
+    text-align: left;
+  }
+
+  .print-rect-container .rect-border-text.border-text-right {
+    right: calc(var(--rect-border) / 2.7);
+    top: 30%;
+    transform: translateY(-50%) rotate(-90deg);
+    transform-origin: right;
+    width: calc(var(--rect-outer-h) - var(--triangle-size) * 2);
+    text-align: right;
+  }
+
+  .print-rect {
+    width: var(--rect-inner-w);
+    height: var(--rect-inner-h);
+    border: 1px solid #333;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: white;
+    position: relative;
+    z-index: 2;
+  }
+
+  .print-rect.test-environment {
+    border: 2px solid #1976d2;
+  }
+
+  .print-rect.selected-photo {
+    outline: 2px solid #1976d2;
+  }
+
+  .photo-lock-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 8;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgba(33, 33, 33, 0.72);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .image-wrapper--locked {
+    cursor: default;
+  }
+
+  .rect-sheet-rotate {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .rect-sheet-rotate--on {
+    inset: auto;
+    width: var(--rect-inner-h);
+    height: var(--rect-inner-w);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-90deg);
+  }
+
+  .rect-sheet-rotate .image-wrapper {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+  }
+
+  .print-rect .print-image {
+    width: 100%;
+    height: 100%;
+    /* Baked editor crop already matches magnet aspect — contain fills the blue box */
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
   }
 }
 </style>

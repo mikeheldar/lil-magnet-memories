@@ -2,34 +2,50 @@ import { ref, computed, onBeforeUnmount } from 'vue';
 import {
   getInitialTransformForImage,
   getFillSquareTransform,
+  normalizeRotation,
 } from '../utils/squarePhotoCanvas.js';
 
 export function useSquarePhotoEditor(viewportSizeRef) {
-  const transform = ref({ scale: 1, x: 0, y: 0 });
+  const transform = ref({ scale: 1, x: 0, y: 0, rotation: 0 });
   const naturalSize = ref({ width: 0, height: 0 });
   const isDragging = ref(false);
   const dragStart = ref({ x: 0, y: 0, transform: { scale: 1, x: 0, y: 0 } });
   const hasMoved = ref(false);
   const pinchState = ref(null);
 
-  const getViewportSize = () => {
-    const size = viewportSizeRef?.value ?? viewportSizeRef ?? 320;
-    return Number(size) || 320;
+  const getViewportDims = () => {
+    const raw = viewportSizeRef?.value ?? viewportSizeRef ?? 320;
+    if (raw && typeof raw === 'object') {
+      const width = Number(raw.width) || 320;
+      const height = Number(raw.height) || width;
+      return { width, height };
+    }
+    const n = Number(raw) || 320;
+    return { width: n, height: n };
   };
 
-  const getMaxTranslate = (scale) => {
-    const containerSize = getViewportSize();
+  const getViewportSize = () => getViewportDims().width;
+
+  const getMaxTranslate = (scale, axisSize) => {
     const baseMovement = 100;
-    const scaleBasedMovement = (containerSize / 2) * (scale - 1);
+    const scaleBasedMovement = (axisSize / 2) * (scale - 1);
     return baseMovement + Math.max(0, scaleBasedMovement);
   };
 
   const clampTransform = (next) => {
-    const maxTranslate = getMaxTranslate(next.scale);
+    const { width, height } = getViewportDims();
+    const maxX = getMaxTranslate(next.scale, width);
+    const maxY = getMaxTranslate(next.scale, height);
+    // Preserve current rotation when callers omit it (pan/zoom used to reset to 0).
+    const rotation =
+      next.rotation !== undefined && next.rotation !== null
+        ? next.rotation
+        : transform.value.rotation;
     return {
       scale: Math.max(0.5, Math.min(4, next.scale)),
-      x: Math.max(-maxTranslate, Math.min(maxTranslate, next.x)),
-      y: Math.max(-maxTranslate, Math.min(maxTranslate, next.y)),
+      x: Math.max(-maxX, Math.min(maxX, next.x)),
+      y: Math.max(-maxY, Math.min(maxY, next.y)),
+      rotation: normalizeRotation(rotation),
     };
   };
 
@@ -44,8 +60,19 @@ export function useSquarePhotoEditor(viewportSizeRef) {
   const fillSquare = () => {
     const { width, height } = naturalSize.value;
     if (width > 0 && height > 0) {
-      setTransform(getFillSquareTransform(width, height, getViewportSize()));
+      // Pass real natural dims + current rotation. getFillSquareTransform accounts for
+      // CSS object-fit:contain then rotate (swapping natural dims first under-scales).
+      const rot = normalizeRotation(transform.value.rotation);
+      const fill = getFillSquareTransform(width, height, getViewportDims(), rot);
+      setTransform({ ...fill, rotation: rot });
     }
+  };
+
+  const rotate = (deltaDeg = 90) => {
+    setTransform({
+      ...transform.value,
+      rotation: normalizeRotation(transform.value.rotation + deltaDeg),
+    });
   };
 
   const onImageLoad = (event, options = {}) => {
@@ -68,11 +95,12 @@ export function useSquarePhotoEditor(viewportSizeRef) {
       scale: saved.scale ?? 1,
       x: saved.x ?? 0,
       y: saved.y ?? 0,
+      rotation: saved.rotation ?? 0,
     });
   };
 
   const imageStyle = computed(() => ({
-    transform: `translate(${transform.value.x}px, ${transform.value.y}px) scale(${transform.value.scale})`,
+    transform: `translate(${transform.value.x}px, ${transform.value.y}px) rotate(${transform.value.rotation || 0}deg) scale(${transform.value.scale})`,
     transformOrigin: 'center center',
     transition: isDragging.value || pinchState.value ? 'none' : 'transform 0.1s ease-out',
   }));
@@ -87,6 +115,7 @@ export function useSquarePhotoEditor(viewportSizeRef) {
     const y = event.clientY - rect.top - rect.height / 2;
     const scaleDiff = newScale - current.scale;
     setTransform({
+      ...current,
       scale: newScale,
       x: current.x - x * scaleDiff * 0.3,
       y: current.y - y * scaleDiff * 0.3,
@@ -146,7 +175,7 @@ export function useSquarePhotoEditor(viewportSizeRef) {
     const deltaX = clientX - dragStart.value.x;
     const deltaY = clientY - dragStart.value.y;
     setTransform({
-      scale: dragStart.value.transform.scale,
+      ...dragStart.value.transform,
       x: dragStart.value.transform.x + deltaX,
       y: dragStart.value.transform.y + deltaY,
     });
@@ -200,6 +229,7 @@ export function useSquarePhotoEditor(viewportSizeRef) {
     loadTransform,
     resetTransform,
     fillSquare,
+    rotate,
     handleWheel,
     startDrag,
     startPinch,

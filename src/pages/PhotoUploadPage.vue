@@ -193,8 +193,8 @@
                       >
                         <q-tooltip>Remove photo</q-tooltip>
                       </q-btn>
-                      <!-- Square frame with centered photo -->
-                      <div class="square-photo-frame q-mb-sm">
+                      <!-- Size-aware frame with centered photo (square or 2×3 rectangle) -->
+                      <div class="square-photo-frame q-mb-sm" :style="photoItemAspectStyle(item)">
                         <img
                           :src="item.previewUrl"
                           class="square-photo-preview rounded-borders"
@@ -251,6 +251,7 @@
                 v-model="showPhotoEditor"
                 :photo-item="editingPhotoItem"
                 :checked-in-event="checkedInEvent"
+                :size-key="editorSizeKey"
                 @saved="onPhotoEditorSaved"
               />
             </div>
@@ -531,7 +532,7 @@
                               :src="photo.url || photo.preview || ''"
                               class="photo-thumbnail rounded-borders"
                               alt="Photo thumbnail"
-                              style="width: 100%; height: 120px; object-fit: cover;"
+                              :style="cartPhotoThumbStyle(photo)"
                               @error="$event.target.style.display='none'"
                             />
                           </div>
@@ -868,6 +869,12 @@ import {
   revokePhotoItemUrls,
 } from '../utils/photoItems.js';
 import { fileToDataUrl } from '../utils/squarePhotoCanvas.js';
+import {
+  resolveProductSizeKey,
+  getMagnetAspectRatio,
+  normalizeFrameOrientation,
+  DEFAULT_FRAME_ORIENTATION,
+} from '../config/magnetSizes.js';
 
 export default {
   name: 'PhotoUploadPage',
@@ -1049,6 +1056,7 @@ export default {
           isDefault: Boolean(foundInProducts.isDefault),
           category: foundInProducts.category || null,
           productType: foundInProducts.productType || null,
+          sizeKey: foundInProducts.sizeKey || foundInProducts.size || foundInProducts.magnetSize || null,
         };
       }
 
@@ -1060,6 +1068,38 @@ export default {
       );
       return null;
     });
+    // Physical magnet size for the selected product (drives the editor's preview shape
+    // + baked output). Admin can set an explicit `sizeKey`; otherwise it is inferred
+    // from the product name/description (e.g. "2x3 Photo Magnet" → the 2×3 rectangle).
+    const editorSizeKey = computed(() => resolveProductSizeKey(selectedProduct.value));
+    // Per-photo CSS aspect-ratio so a landscape-oriented 2×3 frame shows horizontal
+    // in the picker, while portrait stays vertical. Default 1 keeps the square flow.
+    const photoItemAspectStyle = (item) => {
+      const orientation = normalizeFrameOrientation(
+        item?.edit?.frameOrientation || DEFAULT_FRAME_ORIENTATION,
+        editorSizeKey.value
+      );
+      return {
+        aspectRatio: String(getMagnetAspectRatio(editorSizeKey.value, orientation) || 1),
+      };
+    };
+
+    const cartPhotoThumbStyle = (photo) => {
+      const sizeKey = photo?.sizeKey || editorSizeKey.value;
+      const orientation = normalizeFrameOrientation(
+        photo?.frameOrientation || photo?.editMeta?.frameOrientation || DEFAULT_FRAME_ORIENTATION,
+        sizeKey
+      );
+      const ratio = getMagnetAspectRatio(sizeKey, orientation) || 1;
+      return {
+        width: '100%',
+        height: 'auto',
+        aspectRatio: String(ratio),
+        objectFit: 'cover',
+        display: 'block',
+      };
+    };
+
     let marketEventUnsubscribe = null;
     let eventCheckInterval = null;
     const hadEventOnLoad = ref(false);
@@ -1408,11 +1448,20 @@ export default {
             size: uploadedPhoto.size,
             type: uploadedPhoto.type,
             quantity: item?.quantity || 1,
+            // Physical magnet size so the order list / print template render the right shape.
+            sizeKey: editorSizeKey.value,
+            frameOrientation: item?.edit?.frameOrientation || DEFAULT_FRAME_ORIENTATION,
             editMeta: item?.edit
               ? {
                   frameId: item.edit.frameId,
                   frameSource: item.edit.frameSource,
                   isEdited: item.edit.isEdited,
+                  rotation: item.edit.rotation || 0,
+                  scale: item.edit.scale,
+                  x: item.edit.x,
+                  y: item.edit.y,
+                  frameOrientation: item.edit.frameOrientation || DEFAULT_FRAME_ORIENTATION,
+                  sizeKey: item.edit.sizeKey || editorSizeKey.value,
                 }
               : null,
           };
@@ -1510,6 +1559,15 @@ export default {
               // Only add path if it's defined and not empty
               if (photo.path) {
                 photoData.path = photo.path;
+              }
+              if (photo.sizeKey) {
+                photoData.sizeKey = photo.sizeKey;
+              }
+              if (photo.frameOrientation) {
+                photoData.frameOrientation = photo.frameOrientation;
+              }
+              if (photo.editMeta) {
+                photoData.editMeta = photo.editMeta;
               }
               allPhotos.push(photoData);
               allQuantities.push(photo.quantity || 1);
@@ -1673,6 +1731,7 @@ export default {
           addCustomUploadToCart({
             productName:
               selectedProduct.value?.description || 'Custom Photo Magnets',
+            sizeKey: editorSizeKey.value,
             photos: photosForCart,
             quantities: photoQuantities.value,
             specialInstructions: formData.value.specialInstructions,
@@ -1753,6 +1812,7 @@ export default {
           addCustomUploadToCart({
             productName:
               selectedProduct.value?.description || 'Custom Photo Magnets',
+            sizeKey: editorSizeKey.value,
             photos: photosForCart,
             quantities: photoQuantities.value,
             specialInstructions: formData.value.specialInstructions,
@@ -1831,6 +1891,7 @@ export default {
           // Add to cart using the cart composable
           const uploadData = {
             productName: selectedProduct.value?.description || 'Magnet',
+            sizeKey: editorSizeKey.value,
             photos: photosForCart,
             quantities: photoQuantities.value || [],
             specialInstructions: formData.value.specialInstructions || '',
@@ -2556,6 +2617,9 @@ export default {
       productOptions,
       selectedProductId,
       selectedProduct,
+      editorSizeKey,
+      photoItemAspectStyle,
+      cartPhotoThumbStyle,
       loadingProducts,
       submitting,
       canSubmit,

@@ -14,7 +14,11 @@
       </q-card-section>
       <q-card-section class="editor-body col">
         <div class="editor-preview-block">
-          <div ref="viewportRef" class="editor-viewport editor-viewport--mobile q-mx-auto">
+          <div
+            ref="viewportRef"
+            class="editor-viewport editor-viewport--mobile q-mx-auto"
+            :style="viewportAspectStyle"
+          >
             <div
               class="editor-interaction-layer"
               @mousedown="editor.startDrag"
@@ -39,7 +43,23 @@
           </div>
           <div class="row q-gutter-sm q-mt-md justify-center">
             <q-btn dense outline icon="restart_alt" label="Reset" @click="editor.resetTransform()" />
-            <q-btn dense outline icon="crop_square" label="Fill square" @click="editor.fillSquare()" />
+            <q-btn
+              dense
+              outline
+              :icon="isSquare ? 'crop_square' : 'crop_portrait'"
+              label="Fill frame"
+              @click="editor.fillSquare()"
+            />
+            <q-btn dense outline icon="rotate_90_degrees_cw" label="Rotate photo" @click="editor.rotate(90)" />
+            <q-btn
+              v-if="!isSquare"
+              dense
+              outline
+              color="primary"
+              :icon="frameOrientation === 'landscape' ? 'crop_landscape' : 'crop_portrait'"
+              :label="frameOrientation === 'landscape' ? 'Frame: horizontal' : 'Frame: vertical'"
+              @click="toggleFrameOrientation"
+            />
           </div>
         </div>
         <div v-if="frameOptions.length" class="frame-picker-section q-mt-md">
@@ -85,7 +105,11 @@
       <div class="text-h6 col">Edit Photo — {{ photoItem?.originalFile?.name || photoItem?.file?.name }}</div>
       <q-btn flat round dense icon="close" @click="cancel" />
     </div>
-    <div ref="viewportRef" class="editor-viewport editor-viewport--desktop q-mx-auto">
+    <div
+      ref="viewportRef"
+      class="editor-viewport editor-viewport--desktop q-mx-auto"
+      :style="viewportAspectStyle"
+    >
       <div
         class="editor-interaction-layer"
         @mousedown="editor.startDrag"
@@ -110,7 +134,23 @@
     </div>
     <div class="row q-gutter-sm q-mt-md justify-center">
       <q-btn dense outline icon="restart_alt" label="Reset" @click="editor.resetTransform()" />
-      <q-btn dense outline icon="crop_square" label="Fill square" @click="editor.fillSquare()" />
+      <q-btn
+        dense
+        outline
+        :icon="isSquare ? 'crop_square' : 'crop_portrait'"
+        label="Fill frame"
+        @click="editor.fillSquare()"
+      />
+      <q-btn dense outline icon="rotate_90_degrees_cw" label="Rotate photo" @click="editor.rotate(90)" />
+      <q-btn
+        v-if="!isSquare"
+        dense
+        outline
+        color="primary"
+        :icon="frameOrientation === 'landscape' ? 'crop_landscape' : 'crop_portrait'"
+        :label="frameOrientation === 'landscape' ? 'Frame: horizontal' : 'Frame: vertical'"
+        @click="toggleFrameOrientation"
+      />
     </div>
     <div v-if="frameOptions.length" class="q-mt-md">
       <div class="text-subtitle2 q-mb-sm">Frames</div>
@@ -153,6 +193,14 @@ import { useSquarePhotoEditor } from '../composables/useSquarePhotoEditor.js';
 import { bakeSquarePhotoFile } from '../utils/squarePhotoCanvas.js';
 import { resolveCustomerFrameOptions } from '../services/frameCatalogService.js';
 import { marketEventService } from '../services/marketEventService.js';
+import {
+  getMagnetSize,
+  getMagnetOutputSize,
+  getOrientedMagnetSize,
+  normalizeFrameOrientation,
+  DEFAULT_MAGNET_SIZE_KEY,
+  DEFAULT_FRAME_ORIENTATION,
+} from '../config/magnetSizes.js';
 
 export default {
   name: 'PhotoMagnetEditor',
@@ -161,20 +209,40 @@ export default {
     photoItem: { type: Object, default: null },
     checkedInEvent: { type: Object, default: null },
     eventFrames: { type: Array, default: () => [] },
+    // Physical magnet size key (see config/magnetSizes.js). Defaults to the 2.5" square.
+    sizeKey: { type: String, default: DEFAULT_MAGNET_SIZE_KEY },
   },
   emits: ['update:modelValue', 'saved', 'cancel'],
   setup(props, { emit }) {
     const $q = useQuasar();
     const saving = ref(false);
-    const viewportSize = ref(320);
+    const measuredWidth = ref(320);
     const viewportRef = ref(null);
     const frameOptions = ref([]);
     const selectedFrame = ref(null);
     const editorSourceUrl = ref('');
+    const frameOrientation = ref(DEFAULT_FRAME_ORIENTATION);
 
     const isMobile = computed(() => $q.screen.lt.md);
 
-    const editor = useSquarePhotoEditor(viewportSize);
+    const magnetSize = computed(() =>
+      getOrientedMagnetSize(props.sizeKey, frameOrientation.value)
+    );
+    const isSquare = computed(() => {
+      const base = getMagnetSize(props.sizeKey);
+      return base.widthIn === base.heightIn;
+    });
+    const viewportAspectStyle = computed(() => ({
+      aspectRatio: `${magnetSize.value.widthIn} / ${magnetSize.value.heightIn}`,
+    }));
+    // Viewport height derives from measured width and the magnet's aspect ratio so the
+    // interactive frame is the real shape (e.g. a 2×3 is taller than wide).
+    const viewportDims = computed(() => ({
+      width: measuredWidth.value,
+      height: measuredWidth.value * (magnetSize.value.heightIn / magnetSize.value.widthIn),
+    }));
+
+    const editor = useSquarePhotoEditor(viewportDims);
     const imageStyle = editor.imageStyle;
 
     const previewSrc = computed(() => {
@@ -185,7 +253,7 @@ export default {
     const updateViewportSize = () => {
       const el = viewportRef.value;
       if (el) {
-        viewportSize.value = el.clientWidth || 320;
+        measuredWidth.value = el.clientWidth || 320;
       }
     };
 
@@ -218,10 +286,29 @@ export default {
       await loadFrames();
       const edit = props.photoItem.edit || {};
       editorSourceUrl.value = '';
+      frameOrientation.value = normalizeFrameOrientation(
+        edit.frameOrientation || DEFAULT_FRAME_ORIENTATION,
+        props.sizeKey
+      );
       editor.loadTransform(edit);
       syncFrameFromEdit(edit);
       setTimeout(updateViewportSize, 50);
     };
+
+    const toggleFrameOrientation = () => {
+      if (isSquare.value) return;
+      frameOrientation.value =
+        frameOrientation.value === 'landscape' ? 'portrait' : 'landscape';
+      // Re-measure after aspect change, then re-fill so the photo covers the new frame.
+      setTimeout(() => {
+        updateViewportSize();
+        editor.fillSquare();
+      }, 50);
+    };
+
+    watch(frameOrientation, () => {
+      setTimeout(updateViewportSize, 30);
+    });
 
     watch(
       () => props.modelValue,
@@ -282,10 +369,14 @@ export default {
         updateViewportSize();
         const sourceFile = props.photoItem.originalFile || props.photoItem.file;
         const tempUrl = URL.createObjectURL(sourceFile);
+        const orientation = normalizeFrameOrientation(frameOrientation.value, props.sizeKey);
+        const output = getMagnetOutputSize(props.sizeKey, 1200, orientation);
         const bakedFile = await bakeSquarePhotoFile({
           source: tempUrl,
           transform: { ...editor.transform.value },
-          viewportSize: viewportSize.value,
+          viewportSize: viewportDims.value,
+          outputWidth: output.width,
+          outputHeight: output.height,
           frameUrl: selectedFrame.value?.url || null,
           fileName: sourceFile?.name,
         });
@@ -298,6 +389,9 @@ export default {
             scale: editor.transform.value.scale,
             x: editor.transform.value.x,
             y: editor.transform.value.y,
+            rotation: editor.transform.value.rotation || 0,
+            frameOrientation: orientation,
+            sizeKey: props.sizeKey,
             frameId: selectedFrame.value?.id || null,
             frameSource: selectedFrame.value?.source || null,
             frameUrl: selectedFrame.value?.url || null,
@@ -320,6 +414,10 @@ export default {
     return {
       isMobile,
       saving,
+      magnetSize,
+      isSquare,
+      frameOrientation,
+      viewportAspectStyle,
       viewportRef,
       frameOptions,
       selectedFrame,
@@ -328,6 +426,7 @@ export default {
       editor,
       selectFrame,
       clearFrame,
+      toggleFrameOrientation,
       cancel,
       save,
       onEditorImageLoad,
