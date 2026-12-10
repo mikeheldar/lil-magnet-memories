@@ -245,7 +245,19 @@
                 Ready to send to print template
               </div>
             </div>
-            <div class="col-auto">
+            <div class="col-auto row items-center q-gutter-sm">
+              <q-btn-toggle
+                v-model="printLayout"
+                no-caps
+                unelevated
+                toggle-color="primary"
+                color="grey-3"
+                text-color="grey-9"
+                :options="[
+                  { label: 'Square', value: 'square' },
+                  { label: '2×3 Rectangle', value: 'rect2x3' },
+                ]"
+              />
               <q-btn
                 color="primary"
                 icon="print"
@@ -287,6 +299,7 @@ export default {
     });
 
     const router = useRouter();
+    const printLayout = ref('square');
     const $q = useQuasar();
 
     const loading = ref(true);
@@ -693,13 +706,16 @@ export default {
         // Prepare photos array
         const photos = [];
         const quantities = [];
+        const useRect = printLayout.value === 'rect2x3';
+        const stampLayout = (photo) =>
+          useRect ? { ...photo, sizeKey: 'rect2x3' } : photo;
 
         // Add selected photos from orders (with quantities)
         selectedOrderPhotos.value.forEach((sp) => {
           const qty = sp.quantity || 1;
           // Add the photo multiple times based on quantity
           for (let i = 0; i < qty; i++) {
-            photos.push(sp.photo);
+            photos.push(stampLayout(sp.photo));
             quantities.push(1);
           }
         });
@@ -720,13 +736,13 @@ export default {
             uploaded.forEach((uploadedPhoto) => {
               // Add the photo multiple times based on quantity
               for (let i = 0; i < item.quantity; i++) {
-                photos.push({
+                photos.push(stampLayout({
                   name: uploadedPhoto.name,
                   url: uploadedPhoto.url,
                   fileName: uploadedPhoto.fileName,
                   size: uploadedPhoto.size,
                   type: uploadedPhoto.type,
-                });
+                }));
                 quantities.push(1);
               }
             });
@@ -785,6 +801,7 @@ export default {
       uploadFiles,
       uploadedPhotos,
       sending,
+      printLayout,
       selectedPhotosCount,
       getPhotoUrl,
       handleImageError,

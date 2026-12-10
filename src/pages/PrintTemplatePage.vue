@@ -265,7 +265,7 @@
                   <div class="corner-triangle corner-triangle-inner corner-triangle-inner-bottom-right" aria-hidden="true" />
 
                   <div class="border-text border-text-top rect-border-text">Li'l Magnet Memories</div>
-                  <div class="border-text border-text-bottom rect-border-text">Li'l Magnet Memories</div>
+                  <div class="border-text border-text-bottom rect-border-text">lilmagnetmemories.com</div>
 
                   <!-- Inner 3×2 photo rectangle (blue when selected / test) -->
                   <div
@@ -1725,12 +1725,12 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-top {
-    top: calc(var(--rect-border) / 3.5) !important;
+    top: calc(var(--rect-border) / 3.5 - 1mm) !important;
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
   }
 
   .print-rect-container .rect-border-text.border-text-bottom {
-    bottom: calc(var(--rect-border) / 3.5) !important;
+    bottom: calc(var(--rect-border) / 3.5 - 1mm) !important;
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
   }
 
@@ -2615,7 +2615,7 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-top {
-    top: calc(var(--rect-border) / 3.5);
+    top: calc(var(--rect-border) / 3.5 - 1mm);
     left: 50%;
     transform: translate(-50%);
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
@@ -2623,7 +2623,7 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-bottom {
-    bottom: calc(var(--rect-border) / 3.5);
+    bottom: calc(var(--rect-border) / 3.5 - 1mm);
     left: 50%;
     transform: translate(-50%);
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
