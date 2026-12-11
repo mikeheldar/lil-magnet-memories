@@ -1725,12 +1725,12 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-top {
-    top: calc(var(--rect-border) / 3.5 - 1mm) !important;
+    top: calc(var(--rect-border) / 3.5 + 1.5mm) !important;
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
   }
 
   .print-rect-container .rect-border-text.border-text-bottom {
-    bottom: calc(var(--rect-border) / 3.5 - 1mm) !important;
+    bottom: calc(var(--rect-border) / 3.5 + 1.5mm) !important;
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
   }
 
@@ -2615,7 +2615,7 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-top {
-    top: calc(var(--rect-border) / 3.5 - 1mm);
+    top: calc(var(--rect-border) / 3.5 + 1.5mm);
     left: 50%;
     transform: translate(-50%);
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
@@ -2623,7 +2623,7 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-bottom {
-    bottom: calc(var(--rect-border) / 3.5 - 1mm);
+    bottom: calc(var(--rect-border) / 3.5 + 1.5mm);
     left: 50%;
     transform: translate(-50%);
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
