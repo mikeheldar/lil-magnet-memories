@@ -49,6 +49,17 @@
           </div>
         </div>
 
+        <div class="row items-center q-gutter-md q-mb-sm">
+          <div class="text-body2 text-weight-medium">Template</div>
+          <q-radio
+            v-for="option in printLayoutOptions"
+            :key="option.value"
+            v-model="printLayout"
+            :val="option.value"
+            :label="option.label"
+          />
+        </div>
+
         <div class="text-body2 text-grey-7 q-mb-sm">
           Found {{ filteredPhotos.length }} photos from orders
           <span v-if="uploadedPhotos.length > 0">
@@ -74,7 +85,7 @@
           >
             <q-img
               :src="getPhotoUrl(photo)"
-              ratio="1"
+              :ratio="thumbnailRatio"
               class="photo-thumbnail cursor-pointer"
               @click="toggleOrderPhotoSelection(photo, index)"
               @error="handleImageError($event, photo)"
@@ -147,7 +158,7 @@
           >
             <q-img
               :src="photo.preview"
-              ratio="1"
+              :ratio="thumbnailRatio"
               class="photo-thumbnail cursor-pointer"
               @click="toggleUploadedPhotoSelection(index)"
             >
@@ -245,19 +256,7 @@
                 Ready to send to print template
               </div>
             </div>
-            <div class="col-auto row items-center q-gutter-sm">
-              <q-btn-toggle
-                v-model="printLayout"
-                no-caps
-                unelevated
-                toggle-color="primary"
-                color="grey-3"
-                text-color="grey-9"
-                :options="[
-                  { label: 'Square', value: 'square' },
-                  { label: '2×3 Rectangle', value: 'rect2x3' },
-                ]"
-              />
+            <div class="col-auto">
               <q-btn
                 color="primary"
                 icon="print"
@@ -300,6 +299,11 @@ export default {
 
     const router = useRouter();
     const printLayout = ref('square');
+    const printLayoutOptions = [
+      { value: 'square', label: 'Square' },
+      { value: 'rect2x3', label: '2×3 Rectangle' },
+    ];
+    const thumbnailRatio = computed(() => (printLayout.value === 'rect2x3' ? 3 / 2 : 1));
     const $q = useQuasar();
 
     const loading = ref(true);
@@ -802,6 +806,8 @@ export default {
       uploadedPhotos,
       sending,
       printLayout,
+      printLayoutOptions,
+      thumbnailRatio,
       selectedPhotosCount,
       getPhotoUrl,
       handleImageError,
