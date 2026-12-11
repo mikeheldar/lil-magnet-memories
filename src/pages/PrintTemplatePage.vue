@@ -652,6 +652,21 @@ export default {
       return Math.max(scaleX, scaleY);
     };
 
+    // Inner 2×3 photo box in CSS px (3"×2" plus 2mm on every edge), matching the print cell.
+    const RECT_INNER_W_PX = (3 + 4 / 25.4) * 96;
+    const RECT_INNER_H_PX = (2 + 4 / 25.4) * 96;
+    // Set once an incoming rect photo has been fitted, so a later scale of 1 is a real reset.
+    const photoRectFitted = ref({});
+
+    // object-fit:contain scale that makes the bitmap touch every edge of the box.
+    const coverScaleForBox = (imgWidth, imgHeight, boxWidth, boxHeight) => {
+      if (!imgWidth || !imgHeight || !boxWidth || !boxHeight) return 1;
+      const contain = Math.min(boxWidth / imgWidth, boxHeight / imgHeight);
+      const displayedWidth = imgWidth * contain;
+      const displayedHeight = imgHeight * contain;
+      return Math.max(boxWidth / displayedWidth, boxHeight / displayedHeight);
+    };
+
     // Extract storage path from Firebase Storage URL
     const extractStoragePath = (url) => {
       try {
@@ -808,6 +823,21 @@ export default {
         };
       }
 
+      if (naturalWidth > 0 && naturalHeight > 0 && resolvePhotoSizeKey(photo) === 'rect2x3') {
+        // Fit once on arrival. getRectImageStyle may already have stored identity (scale 1).
+        if (!photoRectFitted.value[key]) {
+          const box = rectImageBox(photo);
+          photoTransforms.value[key] = {
+            scale: coverScaleForBox(naturalWidth, naturalHeight, box.width, box.height),
+            x: 0,
+            y: 0,
+          };
+          photoRectFitted.value[key] = true;
+          photoAutoScaleMode.value[key] = true;
+        }
+        return;
+      }
+
       // Only set initial scale if transform doesn't exist yet (first load)
       if (!photoTransforms.value[key]) {
         if (naturalWidth > 0 && naturalHeight > 0 && resolvePhotoSizeKey(photo) !== 'rect2x3') {
@@ -820,8 +850,7 @@ export default {
           };
           photoAutoScaleMode.value[key] = false;
         } else {
-          // 2×3: baked editor output already matches the magnet crop — show at
-          // identity so object-fit:contain fills the blue box as edited.
+          // 2×3 is fitted in the rect branch above; this is only a fallback.
           photoTransforms.value[key] = {
             scale: 1,
             x: 0,
@@ -843,6 +872,17 @@ export default {
 
       if (!dimensions) {
         return; // Can't zoom if dimensions not available
+      }
+
+      const photo = findPhotoByKey(key);
+      if (photo && resolvePhotoSizeKey(photo) === 'rect2x3') {
+        const box = rectImageBox(photo);
+        updateTransformByKey(key, {
+          scale: coverScaleForBox(dimensions.width, dimensions.height, box.width, box.height),
+          x: 0,
+          y: 0,
+        });
+        return;
       }
 
       const containerSize = INNER_SQUARE_SIZE_PX;
@@ -1412,6 +1452,15 @@ export default {
 
       // Default without dims: don't rotate — avoids shrinking landscape uploads.
       return false;
+    };
+
+    // Box the bitmap is contained in. Portrait sheets are rotated after contain,
+    // so cover math uses the pre-rotate (swapped) box.
+    const rectImageBox = (photo) => {
+      if (needsSheetRotate(photo)) {
+        return { width: RECT_INNER_H_PX, height: RECT_INNER_W_PX };
+      }
+      return { width: RECT_INNER_W_PX, height: RECT_INNER_H_PX };
     };
 
     const getRectImageStyle = (photo) => {
