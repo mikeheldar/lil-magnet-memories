@@ -4772,7 +4772,9 @@ export default {
         // If for some reason we still have 0 but we have items, calculate it
         // (never for a free order — $0 is the correct, intended total there)
         if (!freeOrder && displayTotalAmount === 0 && cartItems.value.length > 0) {
-          displayTotalAmount = cartSubtotal.value + shippingCost.value + tax.value;
+          // tax is always 0 in this product (see lastOrderData tax:0 below); `tax` was never
+          // defined, so this fallback would throw ReferenceError if ever reached. Use 0.
+          displayTotalAmount = cartSubtotal.value + shippingCost.value + 0;
           console.log('⚠️ Calculated displayTotalAmount from subtotal + shipping + tax:', displayTotalAmount);
         }
 
