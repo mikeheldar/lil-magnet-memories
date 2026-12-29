@@ -49,6 +49,17 @@
           </div>
         </div>
 
+        <div class="row items-center q-gutter-md q-mb-sm">
+          <div class="text-body2 text-weight-medium">Template</div>
+          <q-radio
+            v-for="option in printLayoutOptions"
+            :key="option.value"
+            v-model="printLayout"
+            :val="option.value"
+            :label="option.label"
+          />
+        </div>
+
         <div class="text-body2 text-grey-7 q-mb-sm">
           Found {{ filteredPhotos.length }} photos from orders
           <span v-if="uploadedPhotos.length > 0">
@@ -74,7 +85,7 @@
           >
             <q-img
               :src="getPhotoUrl(photo)"
-              ratio="1"
+              :ratio="thumbnailRatio"
               class="photo-thumbnail cursor-pointer"
               @click="toggleOrderPhotoSelection(photo, index)"
               @error="handleImageError($event, photo)"
@@ -147,7 +158,7 @@
           >
             <q-img
               :src="photo.preview"
-              ratio="1"
+              :ratio="thumbnailRatio"
               class="photo-thumbnail cursor-pointer"
               @click="toggleUploadedPhotoSelection(index)"
             >
@@ -287,6 +298,12 @@ export default {
     });
 
     const router = useRouter();
+    const printLayout = ref('square');
+    const printLayoutOptions = [
+      { value: 'square', label: 'Square' },
+      { value: 'rect2x3', label: '2×3 Rectangle' },
+    ];
+    const thumbnailRatio = computed(() => (printLayout.value === 'rect2x3' ? 3 / 2 : 1));
     const $q = useQuasar();
 
     const loading = ref(true);
@@ -693,13 +710,16 @@ export default {
         // Prepare photos array
         const photos = [];
         const quantities = [];
+        const useRect = printLayout.value === 'rect2x3';
+        const stampLayout = (photo) =>
+          useRect ? { ...photo, sizeKey: 'rect2x3' } : photo;
 
         // Add selected photos from orders (with quantities)
         selectedOrderPhotos.value.forEach((sp) => {
           const qty = sp.quantity || 1;
           // Add the photo multiple times based on quantity
           for (let i = 0; i < qty; i++) {
-            photos.push(sp.photo);
+            photos.push(stampLayout(sp.photo));
             quantities.push(1);
           }
         });
@@ -720,13 +740,13 @@ export default {
             uploaded.forEach((uploadedPhoto) => {
               // Add the photo multiple times based on quantity
               for (let i = 0; i < item.quantity; i++) {
-                photos.push({
+                photos.push(stampLayout({
                   name: uploadedPhoto.name,
                   url: uploadedPhoto.url,
                   fileName: uploadedPhoto.fileName,
                   size: uploadedPhoto.size,
                   type: uploadedPhoto.type,
-                });
+                }));
                 quantities.push(1);
               }
             });
@@ -785,6 +805,9 @@ export default {
       uploadFiles,
       uploadedPhotos,
       sending,
+      printLayout,
+      printLayoutOptions,
+      thumbnailRatio,
       selectedPhotosCount,
       getPhotoUrl,
       handleImageError,

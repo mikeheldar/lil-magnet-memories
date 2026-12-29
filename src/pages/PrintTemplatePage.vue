@@ -52,16 +52,13 @@
                 <span class="label">Selected:</span>
                 <span class="value" :title="selectedPhotoLabel">{{ selectedPhotoLabel }}</span>
               </div>
-              <div
-                v-if="selectedPhotoKey && isPhotoUserEdited(findPhotoByKey(selectedPhotoKey))"
-                class="controls-row q-mb-sm"
-              >
+              <div v-if="selectedPhotoKey" class="controls-row q-mb-sm">
                 <q-toggle
                   :model-value="!isSelectedPhotoLocked"
                   color="primary"
                   dense
                   :icon="isSelectedPhotoLocked ? 'lock' : 'lock_open'"
-                  :label="isSelectedPhotoLocked ? 'Locked (user edit)' : 'Unlocked for adjust'"
+                  :label="isSelectedPhotoLocked ? (isPhotoUserEdited(findPhotoByKey(selectedPhotoKey)) ? 'Locked (user edit)' : 'Locked') : 'Unlocked for adjust'"
                   @update:model-value="setSelectedPhotoUnlocked"
                 />
               </div>
@@ -123,6 +120,16 @@
             <div class="controls-row">
               <q-btn
                 dense
+                color="primary"
+                icon="rotate_90_degrees_cw"
+                label="Rotate"
+                @click="rotateSelected(90)"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
+              />
+            </div>
+            <div class="controls-row">
+              <q-btn
+                dense
                 color="negative"
                 icon="restart_alt"
                 label="Reset Selected"
@@ -159,7 +166,7 @@
                 :step="1"
                 :label-value="`${getColorSettings().brightness}%`"
                 @update:model-value="updateColorSettings"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
                 dense
               />
             </div>
@@ -172,7 +179,7 @@
                 :step="1"
                 :label-value="`${getColorSettings().contrast}%`"
                 @update:model-value="updateColorSettings"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
                 dense
               />
             </div>
@@ -185,7 +192,7 @@
                 :step="1"
                 :label-value="`${getColorSettings().saturation}%`"
                 @update:model-value="updateColorSettings"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
                 dense
               />
             </div>
@@ -196,7 +203,7 @@
                 icon="restart_alt"
                 label="Reset Color"
                 @click="resetColorSettings"
-                :disable="!selectedPhotoKey"
+                :disable="!selectedPhotoKey || isSelectedPhotoLocked"
               />
             </div>
             </div>
@@ -265,7 +272,7 @@
                   <div class="corner-triangle corner-triangle-inner corner-triangle-inner-bottom-right" aria-hidden="true" />
 
                   <div class="border-text border-text-top rect-border-text">Li'l Magnet Memories</div>
-                  <div class="border-text border-text-bottom rect-border-text">Li'l Magnet Memories</div>
+                  <div class="border-text border-text-bottom rect-border-text">lilmagnetmemories.com</div>
 
                   <!-- Inner 3×2 photo rectangle (blue when selected / test) -->
                   <div
@@ -517,8 +524,8 @@ export default {
     // Transformation tracking: map photo URL to transform state
     const photoTransforms = ref({});
     const selectedPhotoKey = ref(null);
-    // Keys the operator has explicitly unlocked (user-edited photos lock by default)
-    const photoUnlocked = ref({});
+    // Per-photo lock choice. Absent means user-edited photos stay locked.
+    const lockChoice = ref({});
 
     const INNER_SQUARE_SIZE_INCHES = 2.5625; // 2 9/16 inches target print size
     const INNER_SQUARE_SIZE_PX = INNER_SQUARE_SIZE_INCHES * 96;
@@ -650,6 +657,27 @@ export default {
       const scaleY = containerSize / imgHeight;
       // Use larger scale to ensure image touches all four sides of the blue inner square
       return Math.max(scaleX, scaleY);
+    };
+
+    // Inner 2×3 photo box in CSS px (3"×2" plus 2mm on every edge), matching the print cell.
+    const RECT_INNER_W_PX = (3 + 4 / 25.4) * 96;
+    const RECT_INNER_H_PX = (2 + 4 / 25.4) * 96;
+    // Set once an incoming rect photo has been fitted, so a later scale of 1 is a real reset.
+    const photoRectFitted = ref({});
+
+    // object-fit:contain scale that makes the bitmap touch every edge of the box.
+    const coverScaleForBox = (imgWidth, imgHeight, boxWidth, boxHeight, rotationDeg = 0) => {
+      if (!imgWidth || !imgHeight || !boxWidth || !boxHeight) return 1;
+      const contain = Math.min(boxWidth / imgWidth, boxHeight / imgHeight);
+      let displayedWidth = imgWidth * contain;
+      let displayedHeight = imgHeight * contain;
+      const rot = ((Math.round((Number(rotationDeg) || 0) / 90) * 90) % 360 + 360) % 360;
+      if (rot === 90 || rot === 270) {
+        const swap = displayedWidth;
+        displayedWidth = displayedHeight;
+        displayedHeight = swap;
+      }
+      return Math.max(boxWidth / displayedWidth, boxHeight / displayedHeight);
     };
 
     // Extract storage path from Firebase Storage URL
@@ -808,6 +836,22 @@ export default {
         };
       }
 
+      if (naturalWidth > 0 && naturalHeight > 0 && resolvePhotoSizeKey(photo) === 'rect2x3') {
+        // Fit once on arrival. getRectImageStyle may already have stored identity (scale 1).
+        if (!photoRectFitted.value[key]) {
+          const box = rectImageBox(photo);
+          photoTransforms.value[key] = {
+            scale: coverScaleForBox(naturalWidth, naturalHeight, box.width, box.height, 0),
+            x: 0,
+            y: 0,
+            rotation: 0,
+          };
+          photoRectFitted.value[key] = true;
+          photoAutoScaleMode.value[key] = true;
+        }
+        return;
+      }
+
       // Only set initial scale if transform doesn't exist yet (first load)
       if (!photoTransforms.value[key]) {
         if (naturalWidth > 0 && naturalHeight > 0 && resolvePhotoSizeKey(photo) !== 'rect2x3') {
@@ -820,8 +864,7 @@ export default {
           };
           photoAutoScaleMode.value[key] = false;
         } else {
-          // 2×3: baked editor output already matches the magnet crop — show at
-          // identity so object-fit:contain fills the blue box as edited.
+          // 2×3 is fitted in the rect branch above; this is only a fallback.
           photoTransforms.value[key] = {
             scale: 1,
             x: 0,
@@ -843,6 +886,24 @@ export default {
 
       if (!dimensions) {
         return; // Can't zoom if dimensions not available
+      }
+
+      const photo = findPhotoByKey(key);
+      if (photo && resolvePhotoSizeKey(photo) === 'rect2x3') {
+        const box = rectImageBox(photo);
+        const current = getTransformByKey(key);
+        updateTransformByKey(key, {
+          scale: coverScaleForBox(
+            dimensions.width,
+            dimensions.height,
+            box.width,
+            box.height,
+            current.rotation || 0
+          ),
+          x: 0,
+          y: 0,
+        });
+        return;
       }
 
       const containerSize = INNER_SQUARE_SIZE_PX;
@@ -887,6 +948,7 @@ export default {
           scale: 1,
           x: 0,
           y: 0,
+          rotation: 0,
         };
       }
       return photoTransforms.value[key];
@@ -931,17 +993,21 @@ export default {
     const findPhotoByKey = (key) =>
       photos.value.find((p) => getPhotoKey(p) === key);
 
-    const isPhotoUserEdited = (photo) =>
-      !!(
-        photo?.editMeta?.isEdited ||
-        photo?.edit?.isEdited ||
-        photo?.isEdited
-      );
+    const isPhotoUserEdited = (photo) => {
+      if (!photo) return false;
+      if (photo.isEdited || photo.edit?.isEdited || photo.editMeta?.isEdited) return true;
+      const edit = photo.editMeta || photo.edit;
+      if (!edit) return false;
+      return Number(edit.rotation) > 0 || !!edit.frameId || !!edit.frameUrl;
+    };
 
     const isPhotoLocked = (photo) => {
-      if (!photo || !isPhotoUserEdited(photo)) return false;
+      if (!photo) return false;
       const key = getPhotoKey(photo);
-      return photoUnlocked.value[key] !== true;
+      const choice = lockChoice.value[key];
+      if (choice === 'locked') return true;
+      if (choice === 'unlocked') return false;
+      return isPhotoUserEdited(photo);
     };
 
     const isSelectedPhotoLocked = computed(() => {
@@ -951,9 +1017,9 @@ export default {
 
     const setSelectedPhotoUnlocked = (unlocked) => {
       if (!selectedPhotoKey.value) return;
-      photoUnlocked.value = {
-        ...photoUnlocked.value,
-        [selectedPhotoKey.value]: !!unlocked,
+      lockChoice.value = {
+        ...lockChoice.value,
+        [selectedPhotoKey.value]: unlocked ? 'unlocked' : 'locked',
       };
     };
 
@@ -976,7 +1042,7 @@ export default {
       const colorSettings = getColorSettingsByKey(getPhotoKey(photo));
       const filter = `brightness(${colorSettings.brightness}%) contrast(${colorSettings.contrast}%) saturate(${colorSettings.saturation}%)`;
       return {
-        transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
+        transform: `translate(${transform.x}px, ${transform.y}px) rotate(${transform.rotation || 0}deg) scale(${transform.scale})`,
         transformOrigin: 'center center',
         transition: isDragging.value ? 'none' : 'transform 0.1s ease-out',
         filter: filter,
@@ -1225,7 +1291,35 @@ export default {
       if (!selectedPhotoKey.value || isSelectedPhotoLocked.value) {
         return;
       }
-      updateTransformByKey(selectedPhotoKey.value, { scale: 1, x: 0, y: 0 });
+      const key = selectedPhotoKey.value;
+      const photo = findPhotoByKey(key);
+      const dimensions = photoDimensions.value[key];
+      if (photo && dimensions && resolvePhotoSizeKey(photo) === 'rect2x3') {
+        const box = rectImageBox(photo);
+        updateTransformByKey(key, {
+          scale: coverScaleForBox(dimensions.width, dimensions.height, box.width, box.height, 0),
+          x: 0,
+          y: 0,
+          rotation: 0,
+        });
+        return;
+      }
+      updateTransformByKey(key, { scale: 1, x: 0, y: 0, rotation: 0 });
+    };
+
+    const rotateSelected = (deltaDeg = 90) => {
+      if (!selectedPhotoKey.value || isSelectedPhotoLocked.value) return;
+      const key = selectedPhotoKey.value;
+      const current = getTransformByKey(key);
+      const rotation = (((current.rotation || 0) + deltaDeg) % 360 + 360) % 360;
+      const photo = findPhotoByKey(key);
+      const dimensions = photoDimensions.value[key];
+      let scale = current.scale;
+      if (dimensions && photo && resolvePhotoSizeKey(photo) === 'rect2x3') {
+        const box = rectImageBox(photo);
+        scale = coverScaleForBox(dimensions.width, dimensions.height, box.width, box.height, rotation);
+      }
+      updateTransformByKey(key, { rotation, scale, x: 0, y: 0 });
     };
 
     // End dragging
@@ -1414,12 +1508,21 @@ export default {
       return false;
     };
 
+    // Box the bitmap is contained in. Portrait sheets are rotated after contain,
+    // so cover math uses the pre-rotate (swapped) box.
+    const rectImageBox = (photo) => {
+      if (needsSheetRotate(photo)) {
+        return { width: RECT_INNER_H_PX, height: RECT_INNER_W_PX };
+      }
+      return { width: RECT_INNER_W_PX, height: RECT_INNER_H_PX };
+    };
+
     const getRectImageStyle = (photo) => {
       const transform = getTransform(photo);
       const colorSettings = getColorSettingsByKey(getPhotoKey(photo));
       // Pan/zoom only — sheet rotation lives on .rect-sheet-rotate so these don't fight.
       return {
-        transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
+        transform: `translate(${transform.x}px, ${transform.y}px) rotate(${transform.rotation || 0}deg) scale(${transform.scale})`,
         transformOrigin: 'center center',
         filter: `brightness(${colorSettings.brightness}%) contrast(${colorSettings.contrast}%) saturate(${colorSettings.saturation}%)`,
       };
@@ -1482,6 +1585,7 @@ export default {
       isPhotoSelected,
       adjustScale,
       adjustPosition,
+      rotateSelected,
       resetSelectedTransform,
       zoomStep: ZOOM_STEP,
       moveStep: MOVE_STEP,
@@ -1725,12 +1829,12 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-top {
-    top: calc(var(--rect-border) / 3.5) !important;
+    top: calc(var(--rect-border) / 3.5 + 1.2mm) !important;
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
   }
 
   .print-rect-container .rect-border-text.border-text-bottom {
-    bottom: calc(var(--rect-border) / 3.5) !important;
+    bottom: calc(var(--rect-border) / 3.5 + 1.2mm) !important;
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2) !important;
   }
 
@@ -2615,7 +2719,7 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-top {
-    top: calc(var(--rect-border) / 3.5);
+    top: calc(var(--rect-border) / 3.5 + 1.2mm);
     left: 50%;
     transform: translate(-50%);
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
@@ -2623,7 +2727,7 @@ export default {
   }
 
   .print-rect-container .rect-border-text.border-text-bottom {
-    bottom: calc(var(--rect-border) / 3.5);
+    bottom: calc(var(--rect-border) / 3.5 + 1.2mm);
     left: 50%;
     transform: translate(-50%);
     width: calc(var(--rect-outer-w) - var(--triangle-size) * 2);
