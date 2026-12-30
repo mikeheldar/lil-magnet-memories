@@ -783,6 +783,16 @@
                 </q-item-section>
               </q-item>
 
+              <q-item clickable v-ripple @click="navigateTo('/admin/customer-email')">
+                <q-item-section avatar>
+                  <q-icon name="forward_to_inbox" color="deep-orange" />
+                </q-item-section>
+                <q-item-section>
+                  <q-item-label>Customer Email</q-item-label>
+                  <q-item-label caption>Past-customer audience &amp; segments</q-item-label>
+                </q-item-section>
+              </q-item>
+
               <q-item clickable v-ripple @click="navigateTo('/email-test')">
                 <q-item-section avatar>
                   <q-icon name="email" color="purple" />

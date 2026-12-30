@@ -153,6 +153,11 @@ const routes: RouteRecordRaw[] = [
         meta: { requiresAuth: true, requiresAdmin: true },
       },
       {
+        path: 'admin/customer-email',
+        component: () => import('pages/AdminCustomerEmailPage.vue'),
+        meta: { requiresAuth: true, requiresAdmin: true },
+      },
+      {
         path: 'admin/sales',
         component: () => import('pages/AdminSalesPage.vue'),
         meta: { requiresAuth: true, requiresAdmin: true },
